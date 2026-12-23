@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
         col.addView(hint);
 
         playBtn = button("\u25B6  Play on this phone", "#06d6a0", "#1b1b2f");
-        playBtn.setOnClickListener(v -> open(ServerService.joinUrl("127.0.0.1")));
+        playBtn.setOnClickListener(v -> open(LOCAL)); // http://127.0.0.1 counts as a secure page, so tilt controls work here with no certificate warning
         col.addView(playBtn, wide());
         shareBtn = button("Share join link", "#118ab2", "#ffffff");
         shareBtn.setOnClickListener(v -> {

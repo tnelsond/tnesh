@@ -18,7 +18,7 @@ npm start
 `android/Tnesh.apk` runs the whole server on a phone (it bundles Node.js through nodejs-mobile, so nothing else is needed).
 
 1. Copy `Tnesh.apk` to the phone, open it and allow installing from that source.
-2. Open **Tnesh**. The server starts, and the app shows the join address and a QR code. The app itself draws no game: tap **Play on this phone** to play in your browser.
+2. Open **Tnesh**. The server starts, and the app shows the join address and a QR code. The app itself draws no game: tap **Play on this phone** to play in your browser (it uses `http://127.0.0.1`, which browsers treat as secure, so tilt controls work there with no certificate warning).
 3. The QR code and links go to the HTTPS address, so tilt (gyro) controls work. The first time, each browser warns about the self-signed certificate: tap Advanced, then continue.
 4. Other phones must be on the same Wi-Fi, or connected to this phone's **hotspot** (that works with no router at all).
 5. The server keeps running in the background while the notification is showing, even after you close the app. If your phone still stops it, tap **Allow running in the background**. Stop it with **Stop server** in the app or the notification.
