@@ -18,9 +18,12 @@ npm start
 `android/Tnesh.apk` runs the whole server on a phone (it bundles Node.js through nodejs-mobile, so nothing else is needed).
 
 1. Copy `Tnesh.apk` to the phone, open it and allow installing from that source.
-2. Open **Tnesh**. The server starts and the host screen (QR code and lobby) appears. The top bar shows the join address.
-3. Other phones must be on the same Wi-Fi, or connected to this phone's **hotspot** (that works with no router at all).
-4. The server keeps running in the background while the notification is showing. Stop it with **Stop server** in the app or the notification.
+2. Open **Tnesh**. The server starts, and the app shows the join address and a QR code. The app itself draws no game: tap **Play on this phone** to play in your browser.
+3. The QR code and links go to the HTTPS address, so tilt (gyro) controls work. The first time, each browser warns about the self-signed certificate: tap Advanced, then continue.
+4. Other phones must be on the same Wi-Fi, or connected to this phone's **hotspot** (that works with no router at all).
+5. The server keeps running in the background while the notification is showing, even after you close the app. If your phone still stops it, tap **Allow running in the background**. Stop it with **Stop server** in the app or the notification.
+
+On the laptop, `JOIN_HTTPS=1 npm start` makes the QR code use HTTPS too.
 
 Rebuild after changing the game: `android/build-apk.sh` (needs the toolchain in `~/Android`: JDK 21, the Android SDK with NDK 27 and CMake 3.22.1). The phone runs Node 18 built without ICU, so server code mustn't use newer Node APIs or Unicode property escapes like `\p{L}` in regular expressions (they fail to parse), and `localeCompare` / `Intl` fall back to plain ordering.
 

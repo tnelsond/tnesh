@@ -34,7 +34,11 @@ function lanIP() {
 // a friendly LAN name: phones can open http://tnesh.local:8080/ (set TNESH_NAME to change it, TNESH_NAME=off to disable)
 const MDNS_NAME = process.env.TNESH_NAME || process.env.PARTY_NAME || 'tnesh';
 const LOCAL_NAME = MDNS_NAME === 'off' ? null : startMdns(MDNS_NAME, lanIP);
-const joinUrl = () => `http://${lanIP()}:${PORT}/`;
+const HTTPS_PORT = PORT === 8080 ? 8443 : PORT + 1000;
+let httpsUp = false;
+const httpUrl = () => `http://${lanIP()}:${PORT}/`;
+// JOIN_HTTPS=1 (the Android app sets it): the QR code and join link go to the HTTPS copy, which has tilt / gyro controls
+const joinUrl = () => process.env.JOIN_HTTPS && httpsUp ? `https://${lanIP()}:${HTTPS_PORT}/` : httpUrl();
 
 // ---------------- static files ----------------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
@@ -48,6 +52,10 @@ const server = http.createServer(async (req, res) => {
   if (url === '/qr.svg') {
     const svg = await QRCode.toString(joinUrl(), { type: 'svg', margin: 1, color: { dark: '#1b1b2f', light: '#ffffff' } });
     res.writeHead(200, { 'Content-Type': MIME['.svg'] }); return res.end(svg);
+  }
+  if (url === '/qr.png') { // for the Android app's screen
+    const png = await QRCode.toBuffer(joinUrl(), { type: 'png', margin: 1, width: 480, color: { dark: '#1b1b2f', light: '#ffffff' } });
+    res.writeHead(200, { 'Content-Type': MIME['.png'], 'Cache-Control': 'no-cache' }); return res.end(png);
   }
   if (url === '/favicon.ico') { res.writeHead(200, { 'Content-Type': MIME['.svg'] }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M5 0L10 9H0z" fill="#06d6a0"/></svg>'); }
   if (url === '/info') { res.writeHead(200, { 'Content-Type': MIME['.json'] }); return res.end(JSON.stringify({ url: joinUrl(), local: LOCAL_NAME ? `http://${LOCAL_NAME}:${PORT}/` : null })); }
@@ -1695,13 +1703,12 @@ wss.on('connection', (ws, req) => {
 
 // HTTPS copy of the game (self-signed cert in ./certs): phones only allow motion sensors
 // (tilt-to-look, shake) on secure pages. Same game, same players, just a different address.
-const HTTPS_PORT = PORT === 8080 ? 8443 : PORT + 1000;
 try {
   const opts = { key: fs.readFileSync(path.join(ROOT, 'certs/key.pem')), cert: fs.readFileSync(path.join(ROOT, 'certs/cert.pem')) };
   const secure = https.createServer(opts, server.listeners('request')[0]);
   const wss2 = new WebSocketServer({ server: secure, path: '/ws', perMessageDeflate: DEFLATE });
   wss2.on('connection', wss.listeners('connection')[0]);
-  secure.listen(HTTPS_PORT, '0.0.0.0', () => console.log(`  Motion controls (tilt / shake) need:  ${joinUrl().replace('http:', 'https:').replace(':' + PORT, ':' + HTTPS_PORT)}  (accept the certificate warning once)\n`));
+  secure.listen(HTTPS_PORT, '0.0.0.0', () => (httpsUp = true, console.log(`  Motion controls (tilt / shake) need:  ${httpUrl().replace('http:', 'https:').replace(':' + PORT, ':' + HTTPS_PORT)}  (accept the certificate warning once)\n`)));
 } catch (e) { console.log('  (no certs/ folder: HTTPS for motion controls is off)'); }
 
 server.listen(PORT, '0.0.0.0', () => {

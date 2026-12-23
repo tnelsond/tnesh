@@ -1,51 +1,62 @@
 package com.tnesh.server;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowManager;
-import android.app.ActivityManager;
-import android.app.ApplicationExitInfo;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.webkit.RenderProcessGoneDetail;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
-import java.util.List;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.file.Files;
+import java.util.List;
 
-/** Starts the server and shows the host screen (QR code, lobby, spectator view). */
+/**
+ * The server's control screen: status, join address, QR code, and buttons to play in the browser.
+ * No game rendering happens here; the server runs in {@link ServerService} and keeps going after this screen closes.
+ */
 public class MainActivity extends Activity {
     static final String ACTION_FINISH = "com.tnesh.server.FINISH";
+    private static final String LOCAL = "http://127.0.0.1:" + ServerService.PORT + "/";
 
-    private WebView web;
-    private TextView status;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private boolean loaded = false;
+    private TextView status, address, log;
+    private ImageView qr;
+    private Button playBtn, shareBtn, batteryBtn, stopBtn, copyBtn;
+    private String joinUrl = null, qrFor = null;
     private long startedAt;
+    private boolean serverStarted = false;
 
     private final BroadcastReceiver finisher = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { finishAndRemoveTask(); }
@@ -55,30 +66,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         ServerService.recordCrashes(this);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#1b1b2f"));
-
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = dp(8);
-        bar.setPadding(dp(12), pad, pad, pad);
-        status = new TextView(this);
-        status.setTextColor(Color.parseColor("#ffd166"));
-        status.setTextSize(14);
-        status.setText("Tnesh " + BuildConfig.VERSION_NAME + ": starting server…");
-        bar.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        final Button stop = new Button(this);
-        stop.setText("Stop server");
-        stop.setOnClickListener(v -> startService(new Intent(this, ServerService.class).setAction(ServerService.ACTION_STOP)));
-        bar.addView(stop);
-        root.addView(bar);
-
-        web = makeWebView();
-        root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        setContentView(root);
+        buildUi();
 
         IntentFilter f = new IntentFilter(ACTION_FINISH);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(finisher, f, Context.RECEIVER_NOT_EXPORTED);
@@ -88,32 +76,237 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
 
         String report = ServerService.started ? null : crashReport();
-        if (report != null) {
-            reportText = report;
-            status.setText("Tnesh crashed last time. Copy this and send it to whoever helps you fix it.");
-            stop.setText("Start server");
-            stop.setOnClickListener(v -> { stop.setText("Stop server"); stop.setOnClickListener(x -> startService(new Intent(this, ServerService.class).setAction(ServerService.ACTION_STOP))); loaded = false; startServer(); });
-            Button copy = new Button(this);
-            copy.setText("Copy");
-            copy.setOnClickListener(v -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Tnesh crash", reportText)));
-            bar.addView(copy, 1);
-            loaded = true;
-            web.loadDataWithBaseURL(null, "<pre style='color:#eee;white-space:pre-wrap;font-size:11px'>" + android.text.Html.escapeHtml(report) + "</pre>", "text/html", "utf-8", null);
-        } else {
-            startServer();
-        }
+        if (report != null) showCrash(report);
+        else startServer();
     }
 
-    private String reportText;
+    // ---------- layout: one vertical column that scrolls, so it fits portrait (and landscape) ----------
+    private void buildUi() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(Color.parseColor("#1b1b2f"));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(dp(20), dp(28), dp(20), dp(28));
+        scroll.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        TextView logo = text("TNE\u25B2SH", 40, "#ffd166");
+        logo.setTypeface(Typeface.DEFAULT_BOLD);
+        logo.setShadowLayer(1, dp(3), dp(3), Color.parseColor("#ef476f"));
+        col.addView(logo);
+        TextView ver = text("server " + BuildConfig.VERSION_NAME, 12, "#8888aa");
+        col.addView(ver);
+
+        status = text("Starting server\u2026", 16, "#06d6a0");
+        status.setPadding(0, dp(18), 0, dp(6));
+        col.addView(status);
+
+        qr = new ImageView(this);
+        qr.setAdjustViewBounds(true);
+        qr.setVisibility(View.GONE);
+        LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(dp(240), dp(240));
+        qp.topMargin = dp(10);
+        col.addView(qr, qp);
+
+        address = text("", 18, "#ffffff");
+        address.setTextIsSelectable(true);
+        address.setPadding(0, dp(12), 0, dp(4));
+        col.addView(address);
+        TextView hint = text("Other phones: scan the code or open the address. They need the same Wi-Fi, or this phone's hotspot. It's HTTPS so tilt controls work: the first time, the browser warns about the certificate. Tap Advanced, then continue.", 13, "#aaaacc");
+        hint.setPadding(0, 0, 0, dp(16));
+        col.addView(hint);
+
+        playBtn = button("\u25B6  Play on this phone", "#06d6a0", "#1b1b2f");
+        playBtn.setOnClickListener(v -> open(ServerService.joinUrl("127.0.0.1")));
+        col.addView(playBtn, wide());
+        shareBtn = button("Share join link", "#118ab2", "#ffffff");
+        shareBtn.setOnClickListener(v -> {
+            if (joinUrl == null) return;
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Join my Tnesh game: " + joinUrl), "Share join link"));
+        });
+        col.addView(shareBtn, wide());
+        batteryBtn = button("Allow running in the background", "#ffd166", "#1b1b2f");
+        batteryBtn.setOnClickListener(v -> askBatteryExemption());
+        col.addView(batteryBtn, wide());
+        copyBtn = button("Copy crash report", "#ffd166", "#1b1b2f");
+        copyBtn.setVisibility(View.GONE);
+        col.addView(copyBtn, wide());
+        stopBtn = button("Stop server", "#ef476f", "#ffffff");
+        stopBtn.setOnClickListener(v -> startService(new Intent(this, ServerService.class).setAction(ServerService.ACTION_STOP)));
+        col.addView(stopBtn, wide());
+
+        TextView bg = text("The server keeps running after you leave this screen, while its notification shows. You can close this app and play in your browser.", 12, "#8888aa");
+        bg.setPadding(0, dp(14), 0, 0);
+        col.addView(bg);
+
+        log = new TextView(this);
+        log.setTextColor(Color.parseColor("#dddddd"));
+        log.setTextSize(11);
+        log.setTypeface(Typeface.MONOSPACE);
+        log.setTextIsSelectable(true);
+        log.setVisibility(View.GONE);
+        log.setPadding(0, dp(14), 0, 0);
+        col.addView(log, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        setContentView(scroll);
+    }
+
+    private TextView text(String s, int sp, String color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(Color.parseColor(color));
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        return t;
+    }
+
+    private Button button(String label, String bg, String fg) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(16);
+        b.setTextColor(Color.parseColor(fg));
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(Color.parseColor(bg));
+        d.setCornerRadius(dp(14));
+        b.setBackground(d);
+        b.setMinHeight(dp(52));
+        return b;
+    }
+
+    private LinearLayout.LayoutParams wide() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(10);
+        return p;
+    }
+
+    // ---------- server ----------
     private void startServer() {
+        if (serverStarted) return;
+        serverStarted = true;
         Intent svc = new Intent(this, ServerService.class);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc); else startService(svc);
         startedAt = System.currentTimeMillis();
         poll();
     }
 
-    /** What went wrong last time, if the app crashed: Java crash file, Android's exit record, and the server log. */
+    /** Checks the server every few seconds and keeps the address and QR code current (they change with Wi-Fi / hotspot). */
+    private void poll() {
+        new Thread(() -> {
+            String info = ping();
+            boolean up = info != null;
+            boolean httpsReady = up && info.contains("https://"); // until the HTTPS copy is listening, the server's QR still points at plain HTTP
+            String ip = ServerService.lanIp();
+            String url = ip == null ? null : ServerService.joinUrl(ip);
+            Bitmap code = null;
+            if (httpsReady && url != null && !url.equals(qrFor)) code = fetchQr();
+            final Bitmap qrBmp = code;
+            handler.post(() -> {
+                if (isFinishing()) return;
+                updateBattery();
+                if (up) {
+                    joinUrl = url;
+                    if (url == null) {
+                        status.setText("Server running, but there's no Wi-Fi");
+                        address.setText("Join a Wi-Fi network or turn on your hotspot");
+                        qr.setVisibility(View.GONE);
+                        qrFor = null;
+                    } else {
+                        status.setText("Server running");
+                        address.setText(url);
+                        if (qrBmp != null) { qr.setImageBitmap(qrBmp); qr.setVisibility(View.VISIBLE); qrFor = url; }
+                    }
+                    playBtn.setEnabled(true);
+                    shareBtn.setEnabled(url != null);
+                } else {
+                    playBtn.setEnabled(false);
+                    shareBtn.setEnabled(false);
+                    if (System.currentTimeMillis() - startedAt > 20000) {
+                        status.setText("The server didn't start. Log below.");
+                        showLogText(readFile(new File(getFilesDir(), "server.log")));
+                    }
+                }
+                handler.postDelayed(this::poll, up ? 4000 : 700);
+            });
+        }).start();
+    }
+
+    /** The server's /info answer, or null if it isn't up. */
+    private static String ping() {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(LOCAL + "info").openConnection();
+            c.setConnectTimeout(800);
+            c.setReadTimeout(800);
+            if (c.getResponseCode() != 200) return null;
+            try (InputStream in = c.getInputStream()) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                byte[] buf = new byte[1024]; int n;
+                while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+                return b.toString();
+            }
+        } catch (Exception e) { return null; }
+    }
+
+    private static Bitmap fetchQr() {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(LOCAL + "qr.png").openConnection();
+            c.setConnectTimeout(1500);
+            c.setReadTimeout(3000);
+            try (InputStream in = c.getInputStream()) { return BitmapFactory.decodeStream(in); }
+        } catch (Exception e) { return null; }
+    }
+
+    private void open(String url) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+        catch (Exception e) { Toast.makeText(this, "No browser found", Toast.LENGTH_SHORT).show(); }
+    }
+
+    // ---------- background ----------
+    private void updateBattery() {
+        if (Build.VERSION.SDK_INT < 23) { batteryBtn.setVisibility(View.GONE); return; }
+        PowerManager pm = getSystemService(PowerManager.class);
+        batteryBtn.setVisibility(pm.isIgnoringBatteryOptimizations(getPackageName()) ? View.GONE : View.VISIBLE);
+    }
+
+    /** Some phones stop background apps to save battery; this asks to leave Tnesh alone while it hosts. */
+    @SuppressLint("BatteryLife")
+    private void askBatteryExemption() {
+        try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+        catch (Exception e) {
+            try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) {}
+        }
+    }
+
+    // ---------- crash report ----------
+    private void showCrash(String report) {
+        status.setText("Tnesh crashed last time");
+        address.setText("Copy the report below and send it to whoever helps you fix it.");
+        playBtn.setEnabled(false);
+        shareBtn.setEnabled(false);
+        copyBtn.setVisibility(View.VISIBLE);
+        copyBtn.setOnClickListener(v -> {
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Tnesh crash", report));
+            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
+        });
+        stopBtn.setText("Start server");
+        stopBtn.setOnClickListener(v -> {
+            stopBtn.setText("Stop server");
+            stopBtn.setOnClickListener(x -> startService(new Intent(this, ServerService.class).setAction(ServerService.ACTION_STOP)));
+            copyBtn.setVisibility(View.GONE);
+            log.setVisibility(View.GONE);
+            address.setText("");
+            status.setText("Starting server\u2026");
+            startServer();
+        });
+        showLogText(report);
+    }
+
+    private void showLogText(String s) {
+        log.setText(s.isEmpty() ? "(no log)" : s);
+        log.setVisibility(View.VISIBLE);
+    }
+
     private String crashReport() {
         StringBuilder r = new StringBuilder();
         File javaCrash = new File(getFilesDir(), "crash.txt");
@@ -158,77 +351,10 @@ public class MainActivity extends Activity {
         try { return new String(Files.readAllBytes(f.toPath())); } catch (Exception e) { return ""; }
     }
 
-    /** Wait for the server to answer, then open the host screen. Keeps the address in the top bar current. */
-    private void poll() {
-        new Thread(() -> {
-            boolean up = false;
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:" + ServerService.PORT + "/info").openConnection();
-                c.setConnectTimeout(800);
-                c.setReadTimeout(800);
-                up = c.getResponseCode() == 200;
-                c.disconnect();
-            } catch (Exception ignored) {}
-            final boolean isUp = up;
-            handler.post(() -> {
-                String ip = ServerService.lanIp();
-                if (isUp) {
-                    status.setText(ip != null ? "Players join at  http://" + ip + ":" + ServerService.PORT + "/" : "No Wi-Fi: join a network or turn on your hotspot");
-                    if (!loaded) { loaded = true; web.loadUrl("http://127.0.0.1:" + ServerService.PORT + "/host"); }
-                } else if (System.currentTimeMillis() - startedAt > 20000) {
-                    status.setText("The server didn't start. Log below.");
-                    showLog();
-                }
-                handler.postDelayed(this::poll, isUp ? 4000 : 700);
-            });
-        }).start();
-    }
-
-
-    private WebView makeWebView() {
-        WebView w = new WebView(this);
-        WebSettings s = w.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
-        w.setWebViewClient(new WebViewClient() {
-            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                // the 3D host view's renderer died (often out of memory): keep the app and server alive, rebuild the view
-                ViewGroup parent = (ViewGroup) view.getParent();
-                int idx = parent.indexOfChild(view);
-                parent.removeView(view);
-                view.destroy();
-                web = makeWebView();
-                parent.addView(web, idx, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-                status.setText("Host view crashed and was reset. The server is still running.");
-                loaded = false;
-                return true;
-            }
-        });
-        w.setWebChromeClient(new WebChromeClient());
-        w.setBackgroundColor(Color.parseColor("#1b1b2f"));
-        return w;
-    }
-
-    private void showLog() {
-        if (loaded) return;
-        loaded = true;
-        String text = "(no log)";
-        try { text = new String(Files.readAllBytes(new File(getFilesDir(), "server.log").toPath())); } catch (Exception ignored) {}
-        String html = "<pre style='color:#eee;white-space:pre-wrap;font-size:12px'>" + android.text.Html.escapeHtml(text) + "</pre>";
-        web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
-    }
-
-    @Override
-    public void onBackPressed() {
-        moveTaskToBack(true); // the server keeps running; stop it from the button or the notification
-    }
-
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         try { unregisterReceiver(finisher); } catch (Exception ignored) {}
-        web.destroy();
         super.onDestroy();
     }
 

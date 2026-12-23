@@ -33,6 +33,9 @@ import java.util.zip.ZipInputStream;
 public class ServerService extends Service {
     static final String ACTION_STOP = "com.tnesh.server.STOP";
     static final int PORT = 8080;
+    static final int HTTPS_PORT = 8443; // the server's HTTPS copy: phones only allow tilt / gyro controls over HTTPS
+
+    static String joinUrl(String ip) { return "https://" + ip + ":" + HTTPS_PORT + "/"; }
     private static final String CHANNEL = "server";
     private static final String TAG = "tnesh";
 
@@ -94,7 +97,7 @@ public class ServerService extends Service {
         String ip = lanIp();
         Notification n = b.setSmallIcon(R.drawable.ic_launcher)
                 .setContentTitle("Tnesh server running")
-                .setContentText(ip != null ? "Players join at http://" + ip + ":" + PORT + "/" : "Connect to Wi-Fi or turn on your hotspot")
+                .setContentText(ip != null ? "Players join at " + joinUrl(ip) : "Connect to Wi-Fi or turn on your hotspot")
                 .setContentIntent(open)
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "Stop server", stop).build())
@@ -161,6 +164,7 @@ public class ServerService extends Service {
             File project = unpackProject();
             Os.setenv("LAN_IP_FILE", ipFile().getAbsolutePath(), true);
             Os.setenv("PORT", String.valueOf(PORT), true);
+            Os.setenv("JOIN_HTTPS", "1", true); // QR code and join link use HTTPS, for gyro controls
             Os.setenv("HOME", getFilesDir().getAbsolutePath(), true);
             Os.setenv("TMPDIR", getCacheDir().getAbsolutePath(), true);
             String log = new File(getFilesDir(), "server.log").getAbsolutePath();
