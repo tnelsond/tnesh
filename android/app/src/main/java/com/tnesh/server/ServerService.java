@@ -44,6 +44,28 @@ public class ServerService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable ipWatcher;
 
+    /** Saves any uncaught Java exception to crash.txt, so the app can show it the next time it opens. */
+    static void recordCrashes(Context ctx) {
+        final File out = new File(ctx.getFilesDir(), "crash.txt");
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        if (prev != null && prev.getClass().getName().startsWith("com.tnesh")) return;
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            @Override public void uncaughtException(Thread t, Throwable e) {
+                try (java.io.PrintWriter w = new java.io.PrintWriter(new FileOutputStream(out))) {
+                    w.println("thread " + t.getName());
+                    e.printStackTrace(w);
+                } catch (Exception ignored) {}
+                if (prev != null) prev.uncaughtException(t, e);
+            }
+        });
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        recordCrashes(this);
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
@@ -58,7 +80,7 @@ public class ServerService extends Service {
             Thread t = new Thread(null, this::runNode, "node", 16 * 1024 * 1024);
             t.start();
         }
-        return START_STICKY;
+        return START_NOT_STICKY; // after a crash, don't restart by itself: the app shows what happened next time it opens
     }
 
     private void goForeground() {
@@ -146,6 +168,10 @@ public class ServerService extends Service {
             Log.e(TAG, "node exited with code " + code);
         } catch (Throwable e) {
             Log.e(TAG, "server failed", e);
+            try (java.io.PrintWriter w = new java.io.PrintWriter(new FileOutputStream(new File(getFilesDir(), "server.log"), true))) {
+                w.println("Server failed to start:");
+                e.printStackTrace(w);
+            } catch (Exception ignored) {}
         }
         started = false;
     }
