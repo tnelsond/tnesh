@@ -164,7 +164,7 @@ public class ServerService extends Service {
             Os.setenv("HOME", getFilesDir().getAbsolutePath(), true);
             Os.setenv("TMPDIR", getCacheDir().getAbsolutePath(), true);
             String log = new File(getFilesDir(), "server.log").getAbsolutePath();
-            int code = NodeBridge.startNode(new String[]{"node", new File(project, "server.js").getAbsolutePath()}, log);
+            int code = NodeBridge.startNode(new String[]{"node", new File(project, "android-main.mjs").getAbsolutePath()}, log);
             Log.e(TAG, "node exited with code " + code);
         } catch (Throwable e) {
             Log.e(TAG, "server failed", e);
@@ -215,6 +215,7 @@ public class ServerService extends Service {
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
         if (multicastLock != null && multicastLock.isHeld()) multicastLock.release();
+        try { new File(getFilesDir(), "stopped").createNewFile(); } catch (Exception ignored) {} // so the next launch knows this exit was on purpose
         stopForeground(true);
         stopSelf();
         // Node can't be restarted inside the same process, so end the process; opening the app starts a fresh server.

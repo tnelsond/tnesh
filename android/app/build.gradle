@@ -16,6 +16,7 @@ tasks.register('zipNodeProject', Zip) {
         exclude 'node_modules/three/**'
     }
     from(rootProject.file('certs')) { into 'certs' } // made by build-apk.sh
+    from(rootProject.file('node')) // android-main.mjs, which starts server.js
     from(gameDir) { // three.js is only served to browsers, from its build folder
         include 'node_modules/three/package.json', 'node_modules/three/build/**'
     }
@@ -30,8 +31,8 @@ android {
         applicationId 'com.tnesh.server'
         minSdk 24
         targetSdk 35
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.2'
         ndk { abiFilters(*(project.findProperty('abi')?.split(',') ?: ['arm64-v8a', 'armeabi-v7a'])) } // -Pabi=arm64-v8a for a smaller APK
         externalNativeBuild { cmake { cppFlags '-std=c++17'; arguments '-DANDROID_STL=c++_shared' } }
     }

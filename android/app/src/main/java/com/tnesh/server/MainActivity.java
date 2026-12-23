@@ -129,9 +129,10 @@ public class MainActivity extends Activity {
                 int why = e.getReason();
                 File seen = new File(getFilesDir(), "exit.seen");
                 String key = String.valueOf(e.getTimestamp());
-                boolean bad = why == ApplicationExitInfo.REASON_CRASH || why == ApplicationExitInfo.REASON_CRASH_NATIVE || why == ApplicationExitInfo.REASON_ANR || why == ApplicationExitInfo.REASON_INITIALIZATION_FAILURE;
+                boolean onPurpose = new File(getFilesDir(), "stopped").delete();
+                boolean bad = (!onPurpose && (why == ApplicationExitInfo.REASON_EXIT_SELF || why == ApplicationExitInfo.REASON_SIGNALED)) || why == ApplicationExitInfo.REASON_CRASH || why == ApplicationExitInfo.REASON_CRASH_NATIVE || why == ApplicationExitInfo.REASON_ANR || why == ApplicationExitInfo.REASON_INITIALIZATION_FAILURE;
                 if (bad && !key.equals(readFile(seen).trim())) {
-                    r.append("== Last exit ==\nreason ").append(why).append(" (4=crash, 5=native crash, 6=ANR)\n").append(e.getDescription()).append("\n");
+                    r.append("== Last exit ==\nreason ").append(why).append(" (1=app exited by itself, 2=killed by a signal, 4=crash, 5=native crash, 6=ANR)\n").append(e.getDescription()).append(", status ").append(e.getStatus()).append("\n");
                     if (why == ApplicationExitInfo.REASON_ANR) r.append(readStream(e)).append("\n");
                     try (java.io.FileOutputStream o = new java.io.FileOutputStream(seen)) { o.write(key.getBytes()); } catch (Exception ignored) {}
                 }

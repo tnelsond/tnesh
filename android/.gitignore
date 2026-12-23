@@ -6,4 +6,4 @@ local.properties
 Tnesh.apk
 app/libnode/
 certs/
-Tnesh-1.1-arm64.apk
+Tnesh-*.apk
