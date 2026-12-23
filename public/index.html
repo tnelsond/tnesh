@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1b1b2f">
+<title>TNESH</title>
+<link rel="stylesheet" href="/css/style.css">
+<script type="importmap">{ "imports": { "three": "/vendor/three.module.js" } }</script>
+</head>
+<body class="player">
+<canvas id="c"></canvas>
+
+<!-- JOIN -->
+<div id="join" class="screen show">
+  <div class="card wide">
+    <h1 class="logo">TNE<span>▲</span>SH</h1>
+    <p class="sub">low-poly party mayhem</p>
+    <div id="lobbyPart" class="hidden">
+      <div class="label">Players</div>
+
+    <div id="lobbyPlayers" class="plist"></div>
+      </div>
+    <div class="label section">🎨 Your player</div>
+    <input id="name" maxlength="14" placeholder="Your name" autocomplete="off">
+    <div class="label">Pick your colour</div>
+    <div id="colors" class="colors"></div>
+    <div class="label">Pick your ability</div>
+    <div id="classes" class="classes">
+      <button data-cls="shrink"><b>🐜 Shrink</b><small>Tiny & hard to hit for 8s</small></button>
+      <button data-cls="superjump"><b>🦘 Super Jump</b><small>Launch ~16 m into the air</small></button>
+      <button data-cls="charge"><b>🦏 Drill Charge</b><small>Sprint 2s, smash through block walls, ram for 40</small></button>
+      <button data-cls="phase"><b>🌀 Phase</b><small>5 s intangible: walk through walls, nothing can hurt you</small></button>
+      <button data-cls="invis"><b>👻 Invisibility</b><small>Vanish for 7 s; firing reveals you briefly</small></button>
+      <button data-cls="teleport"><b>✨ Teleport</b><small>Jump to any land you're looking at, up to 60 m</small></button>
+      <button data-cls="lightning"><b>🌩️ Lightning Strike</b><small>Call a bolt down where you look: 70 damage</small></button>
+      <button data-cls="mind"><b>🧠 Mind Control</b><small>Take over the player you look at for 6 s</small></button>
+      <button data-cls="grow"><b>🦖 Grow</b><small>4× size, ¼ damage taken, 6× damage for 8s</small></button>
+      <button data-cls="nullify"><b>🚫 Null Field</b><small>Shut off powers within 12 m for 3 s; breaks mind control (even yours)</small></button>
+      <button data-cls="recall"><b>⏪ Recall</b><small>Rewind time 6 s for everyone, even after you die</small></button>
+      <button data-cls="wall"><b>🧱 Instant Wall</b><small>A 5×3 block wall pops up in front of you for 10 s</small></button>
+      <button data-cls="hook"><b>⛓️ Hook</b><small>Yank the player you look at over to you</small></button>
+      <button data-cls="overload"><b>☢️ Overload</b><small>1.5 s later: a huge blast all around you</small></button>
+      <button data-cls="speed"><b>⏩ Speed Boost</b><small>You (and nearby team) run 45% faster for 5 s</small></button>
+      <button data-cls="shield"><b>🛡️ Shield</b><small>Block 85% damage</small></button>
+      <button data-cls="shockwave"><b>💥 Shockwave</b><small>Blast people away</small></button>
+      <button data-cls="heal"><b>💚 Heal</b><small>Heal you + nearby team</small></button>
+    </div>
+    <div class="label">Pick a passive</div>
+    <div id="passives" class="classes">
+      <button data-pas="none"><b>— None</b><small>Keep it simple</small></button>
+      <button data-pas="waterwalk"><b>🌊 Water Walker</b><small>Walk on water</small></button>
+      <button data-pas="climb"><b>🧗 Wall Climber</b><small>Climb any wall or cliff</small></button>
+      <button data-pas="xray"><b>👁️ X-ray</b><small>See players & robots through walls</small></button>
+      <button data-pas="fireproof"><b>🧯 Fireproof</b><small>30% less damage from flames & burning</small></button>
+      <button data-pas="blastproof"><b>💥 Blast-proof</b><small>30% less damage from explosions</small></button>
+      <button data-pas="bulletproof"><b>🦺 Bulletproof</b><small>30% less damage from bullets & robot zaps</small></button>
+      <button data-pas="lifesteal"><b>🧛 Lifesteal</b><small>Heal 25% of the damage you deal</small></button>
+      <button data-pas="regen"><b>🩹 Fast Regen</b><small>Start healing after 1.5 s, twice as fast</small></button>
+      <button data-pas="doublejump"><b>🦘 Double Jump</b><small>Jump again in mid-air</small></button>
+      <button data-pas="quick"><b>👟 Quick Feet</b><small>Move 15% faster</small></button>
+      <button data-pas="tough"><b>💪 Tough</b><small>+40 max health, but 10% slower</small></button>
+      <button data-pas="headhunter"><b>🎯 Headhunter</b><small>Headshots do 30% more damage</small></button>
+      <button data-pas="mindshield"><b>🪖 Mind Shield</b><small>Mind control on you lasts half as long</small></button>
+      <button data-pas="hitter"><b>🥊 Heavy Hitter</b><small>Your shots knock people back twice as far</small></button>
+      <button data-pas="chill"><b>🧊 Chill Shot</b><small>Anyone you shoot moves at 60% speed for 1 s</small></button>
+      <button data-pas="jammer"><b>📵 Jammer</b><small>Each hit shuts off their special ability for 0.5 s</small></button>
+      <button data-pas="heavy"><b>🪨 Heavy</b><small>Can't be lifted or rammed away; 30% less sword, ram & slam damage</small></button>
+    </div>
+    <div class="label">Pick your look</div>
+    <div id="models" class="classes">
+      <button data-model="bot"><b>🤖 Bot</b><small>Chunky robot with a visor</small></button>
+      <button data-model="knight"><b>🛡️ Knight</b><small>Plumed helm and armour</small></button>
+      <button data-model="alien"><b>👽 Alien</b><small>Big head, bigger eyes</small></button>
+      <button data-model="bear"><b>🐻 Bear</b><small>Round, fuzzy, fierce</small></button>
+      <button data-model="ninja"><b>🥷 Ninja</b><small>Slim, masked, scarfed</small></button>
+      <button data-model="blob"><b>🟢 Blob</b><small>A wobbly slime</small></button>
+    </div>
+    <div class="label">Pick your weapon</div>
+    <div id="weapons" class="classes"></div>
+    <div class="label">Pick your secondary</div>
+    <div id="secs" class="classes">
+      <button data-sec="grapple"><b>🪝 Grappling hook</b><small>Zip to walls and roofs</small></button>
+      <button data-sec="glider"><b>🪂 Glider</b><small>Soar; look down to dive</small></button>
+      <button data-sec="jetpack"><b>🔥 Jetpack</b><small>Hold to fly, refuels on ground</small></button>
+      <button data-sec="bike"><b>🚲 Bicycle</b><small>Ride faster than running</small></button>
+      <button data-sec="shovel"><b>⛏️ Shovel</b><small>Smash through block walls</small></button>
+      <button data-sec="stilts"><b>🦩 Stilts</b><small>Walk tall and fast, see far</small></button>
+    </div>
+    <div class="label">Graphics</div>
+    <div id="quality" class="quality">
+      <button data-q="auto">Auto</button><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button>
+    </div>
+    <div class="label">Motion controls</div>
+    <div id="motion" class="quality motion">
+      <button data-m="look">📱 Tilt to look</button><button data-m="shake">🫨 Shake = ability</button>
+    </div>
+    <div id="motionNote" class="hint"></div>
+    <button id="joinBtn" class="big">JOIN</button>
+    <p id="autoSave" class="hint hidden">✔ Changes to your player save automatically.</p>
+    <div id="gamePart" class="hidden">
+    <div class="label section">🎮 Game &amp; map</div>
+    <div class="modes">
+      <button class="mode" data-mode="versus"><b>⚔️ VERSUS</b><small>Free-for-all brawl. First to 15 eliminations wins.</small></button>
+      <button class="mode" data-mode="siege"><b>🤖 ROBOT SIEGE</b><small>Team up to defend the reactor core against 8 waves of robots. Earn credits and buy upgrades between waves.</small></button>
+      <button class="mode" data-mode="adventure"><b>📜 ADVENTURE</b><small>A co-op story campaign: five chapters of quests, puzzles and bosses, after Zorro, Les Misérables, Monte Cristo, Frankenstein and The Pilgrim's Progress.</small></button>
+      <button class="mode" data-mode="coop"><b>💣 CO-OP BOMB</b><small>Each player has a terminal in their own area. Someone ELSE has your manual. Talk it out!</small></button>
+    </div>
+    <div id="chapRow" class="hidden"><div class="label">Chapter <small>(each chapter has its own map; when you finish one, the next starts by itself)</small></div><div class="row maps" id="chapSel"></div></div>
+    <div class="row maps" id="mapSel"></div>
+    <div id="langRow">
+      <div class="label">Languages you can read <small>(co-op: you'll get a manual in that language)</small></div>
+      <div id="langs" class="classes langs"></div>
+    </div>
+    <button id="startBtn" class="big">START GAME</button>
+    <p class="hint">Anyone can start. Turn your phone sideways to play.</p>
+    </div>
+    <div id="joinErr" class="err"></div>
+  </div>
+</div>
+
+<!-- LOADING -->
+<div id="loading" class="screen"><div class="card"><h2>Building world…</h2><div class="spinner">▲</div></div></div>
+
+<!-- GAME HUD -->
+<div id="waterTint"></div>
+<div id="hud" class="hidden">
+  <canvas id="radar" width="120" height="120"></canvas>
+  <div id="touchArea"></div>
+  <div id="lockHint" class="hidden">🖱️ Press any key or click to capture the mouse · Esc to free it · H for controls</div>
+  <div id="keyHelp" class="hidden">
+    <h3>⌨️ Controls <small>(H to hide)</small></h3>
+    <div class="kgrid">
+      <kbd>W A S D</kbd><span>Move</span>
+      <kbd>Mouse</kbd><span>Look around</span>
+      <kbd>Left click</kbd><span>Fire (hold for automatic)</span>
+      <kbd>Scroll / X</kbd><span>Switch what left click fires: gun → 🧱 blocks → 🚀 → 🧨 → 💣 → 🎆</span>
+      <kbd>Space</kbd><span>Jump</span>
+      <kbd>E / Right click</kbd><span>Secondary (grapple, glider, jetpack, bike, shovel, stilts)</span>
+      <kbd>Q / Shift</kbd><span>Ability</span>
+      <kbd>V</kbd><span>Switch mind-control view</span>
+      <kbd>F</kbd><span>Use: terminal, tank (and get out)</span>
+      <kbd>R / Middle click</kbd><span>Fire a rocket</span>
+      <kbd>G</kbd><span>Throw a mine</span>
+      <kbd>B</kbd><span>Place a block</span>
+      <kbd>C</kbd><span>Roll (with A / D sideways, with S backflip)</span>
+      <kbd>M</kbd><span>Co-op: open your manual</span>
+      <kbd>Esc</kbd><span>Free the mouse / close panels</span>
+      <kbd>H</kbd><span>Show / hide this help</span>
+    </div>
+  </div>
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <div id="crosshair">+</div>
+  <div id="sumInfo" class="hidden"></div>
+  <div id="reticle"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
+  <div id="hitmark">✕</div>
+  <div id="vignette"></div>
+  <div id="blackout"></div>
+  <div id="topbar">
+    <div id="hpWrap"><div id="hpBar"></div><div id="armorBar"></div><span id="hpText">100</span></div>
+    <div id="status"></div>
+    <div id="topBtns">
+      <button id="manualBtn" class="pill hidden">📖 Manual</button>
+      <button id="meetBtn" class="pill hidden">🚨 Meeting</button>
+      <button id="sabBtn" class="pill hidden red">😈 Sabotage</button>
+      <button id="shopBtn" class="pill hidden">🛒 Shop</button>
+      <button id="mindBtn" class="pill hidden">🧠 Switch</button>
+      <button id="agBtn" class="pill hidden">🛸 Lift</button>
+    </div>
+  </div>
+  <div id="feed"></div>
+  <div id="toast"></div>
+  <div id="advHint" class="hidden"></div>
+  <div id="bossBar" class="hidden"><b id="bossName"></b><span class="bar"><i id="bossFill"></i></span></div>
+  <div id="marker">▼<span>TERMINAL</span></div>
+  <div id="deadMsg" class="hidden">💀 <span id="deadText">Respawning…</span></div>
+  <div id="ghostMsg" class="hidden">👻 You were ejected — you can still solve puzzles and talk, but can't fight.</div>
+  <div id="usePrompt" class="hidden"></div>
+  <div id="gest">
+    <div class="g up">⤒ jump</div>
+    <div class="g left">⇄<br>swap</div>
+    <div class="g mid" id="gR">tap<br>🔫</div>
+    <div class="g right"><span id="gSec">🪝</span><i id="gSecBar"></i></div>
+    <div class="g down" id="gAbil">✨ ability</div>
+  </div>
+  <div id="gestL">
+    <div class="g left">⇄<br>swap</div>
+    <div class="g mid" id="gL">tap<br>🔫</div>
+    <div class="g down" id="gInv"><span id="gRocket">🚀 0</span> <span id="gNade">🧨 0</span> <span id="gBomb">💣 0</span> <span id="gClus">🎆 0</span></div>
+  </div>
+  <div id="gestFlash"></div>
+  <button id="fireBtn">🔥<small>FIRE</small></button>
+  <div id="buffs"></div>
+</div>
+
+<!-- OVERLAYS -->
+<div id="panel" class="overlay hidden"><div class="ov-inner"><div class="ov-head"><span id="serialTag"></span><button class="close" data-close="panel">✕</button></div><div id="modules"></div></div></div>
+<div id="manual" class="overlay hidden"><div class="ov-inner"><div class="ov-head"><b>📖 MANUAL</b><button class="close" data-close="manual">✕</button></div><div id="manualBody"></div></div></div>
+<div id="meeting" class="overlay hidden"><div class="ov-inner"><div class="ov-head"><b id="meetTitle">🚨 EMERGENCY MEETING</b><span id="meetTimer"></span></div><p id="meetInfo">Who is the saboteur? Discuss out loud, then vote!</p><div id="voteList"></div></div></div>
+<div id="sabMenu" class="overlay hidden"><div class="ov-inner"><div class="ov-head"><b>😈 SABOTAGE</b><button class="close" data-close="sabMenu">✕</button></div><div id="sabBody"></div></div></div>
+<div id="shop" class="overlay hidden"><div class="ov-inner"><div class="ov-head"><b>🛒 UPGRADES</b> <span id="shopCredits"></span><button class="close" data-close="shop">✕</button></div><div id="shopBody"></div><button id="readyBtn" class="big">✔ READY FOR NEXT WAVE</button></div></div>
+<div id="role" class="overlay hidden"><div class="ov-inner center"><div id="roleBody"></div><button class="big" data-close="role">GOT IT</button></div></div>
+<div id="story" class="hidden"><div class="story-in"><div id="storyIcon"></div><h2 id="storyTitle"></h2><p id="storySub"></p><div id="storyLines"></div></div></div>
+<div id="results" class="overlay hidden"><div class="ov-inner center"><h2 id="resTitle"></h2><p id="resText"></p><div id="resBoard"></div><p class="hint">Back to lobby in a few seconds…</p></div></div>
+<div id="rotate">📱↻ Rotate your phone sideways</div>
+
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

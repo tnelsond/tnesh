@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TNESH · Host</title>
+<link rel="stylesheet" href="/css/style.css">
+<script type="importmap">{ "imports": { "three": "/vendor/three.module.js" } }</script>
+</head>
+<body class="host">
+<canvas id="c"></canvas>
+<div id="lobby" class="screen show">
+  <div class="card wide" style="width:min(980px,100%)">
+    <h1 class="logo">TNE<span>▲</span>SH</h1>
+    <p class="sub">Scan to join on your phone · up to 8 players</p>
+    <div id="hostLobby">
+      <div id="qr"></div>
+      <div>
+        <div class="url" id="url"></div>
+        <div class="label">Players</div>
+        <div id="lobbyPlayers" class="plist"></div>
+        <div class="modes">
+          <button class="mode" data-mode="versus"><b>⚔️ VERSUS</b><small>Free-for-all. Rockets dig through terrain, grapple across rooftops. First to 15 wins.</small></button>
+          <button class="mode" data-mode="coop"><b>💣 CO-OP BOMB</b><small>Everyone defuses their own terminal using a manual someone ELSE holds. 4+ players: a hidden saboteur.</small></button>
+        </div>
+        <div class="row"><label>Saboteur: <select id="sabSel"><option value="auto">Auto (4+ players)</option><option value="on">Always</option><option value="off">Never</option></select></label></div>
+        <button id="startBtn" class="big">START GAME</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="hostHud" class="hidden">
+  <div id="hostBoard" class="panel"></div>
+  <div id="hostStatus" class="panel"></div>
+  <div id="hostFeed" class="panel"></div>
+  <div id="hostJoin" class="panel"><img src="/qr.svg" alt="QR"><div><b>Join!</b><div class="url" style="font-size:14px" id="url2"></div></div></div>
+  <div id="hostEnd" class="panel"><button id="viewBtn" class="pill">🗺️ Overview</button> <button id="endBtn" class="pill red">End match</button></div>
+</div>
+<div id="results" class="overlay hidden"><div class="ov-inner center"><h2 id="resTitle"></h2><p id="resText"></p><div id="resBoard"></div><p class="hint">Back to lobby in a few seconds…</p></div></div>
+<script type="module" src="/js/host.js"></script>
+</body>
+</html>

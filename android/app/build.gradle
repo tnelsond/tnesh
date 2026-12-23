@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The game server (everything one folder up) is zipped into the APK; the app unpacks it and runs server.js with an embedded Node.js.
+def gameDir = rootProject.file('..')
+def genAssets = layout.buildDirectory.dir('generated/nodeAssets')
+
+tasks.register('zipNodeProject', Zip) {
+    archiveFileName = 'nodejs-project.zip'
+    destinationDirectory = genAssets.map { it.dir('nodejs-project-zip') }
+    from(gameDir) {
+        include 'server.js', 'adventure.js', 'mdns.js', 'package.json'
+        include 'shared/**', 'public/**'
+        include 'node_modules/**'
+        exclude 'node_modules/three/**'
+    }
+    from(rootProject.file('certs')) { into 'certs' } // made by build-apk.sh
+    from(gameDir) { // three.js is only served to browsers, from its build folder
+        include 'node_modules/three/package.json', 'node_modules/three/build/**'
+    }
+}
+
+android {
+    namespace 'com.tnesh.server'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+
+    defaultConfig {
+        applicationId 'com.tnesh.server'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+        externalNativeBuild { cmake { cppFlags '-std=c++17'; arguments '-DANDROID_STL=c++_shared' } }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug // sideload build; replace with your own key to publish
+        }
+    }
+
+    sourceSets {
+        main {
+            jniLibs.srcDirs = ['libnode/bin']
+            assets.srcDirs += genAssets.map { it.dir('nodejs-project-zip') }
+        }
+    }
+
+    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
+
+    androidResources { noCompress 'zip' }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    packaging { jniLibs { useLegacyPackaging true } }
+}
+
+tasks.named('preBuild') { dependsOn 'zipNodeProject' }
