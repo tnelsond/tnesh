@@ -125,7 +125,10 @@ const send = (ws, m) => { if (ws && ws.readyState === 1) { const s = JSON.string
 const broadcast = (m) => { const s = JSON.stringify(m); let n = 0; for (const ws of sockets) if (ws.readyState === 1) { ws.send(s); n++; } tally(s, n); };
 // only to the laptop screen and phones that are in the match (phones waiting in the lobby don't need snapshots)
 const broadcastPlaying = (m) => { const s = JSON.stringify(m); let n = 0; for (const ws of sockets) if (ws.readyState === 1 && (ws.host || players.get(ws.pid)?.inMatch)) { ws.send(s); n++; } tally(s, n); };
-const cleanName = n => String(n || '').replace(/[^\p{L}\p{N} _\-!?.]/gu, '').trim().slice(0, 14) || 'Player';
+// letters and digits from any script, plus a little punctuation. Written without \p{L}: the Android app's Node has no ICU, so Unicode property escapes don't parse there.
+// Drops ASCII symbols, Latin-1 punctuation, general punctuation / symbols / arrows (U+2000-2BFF), CJK punctuation, emoji (surrogate pairs), private use and variation selectors.
+const NAME_JUNK = /[^A-Za-z0-9 _\-!?.\u00C0-\u1FFF\u2C00-\u2FFF\u3040-\uD7FF\uF900-\uFDFF\uFE20-\uFE2F\uFE70-\uFEFE\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A\uFF66-\uFFDC]|[\u00D7\u00F7]/g;
+const cleanName = n => String(n || '').replace(NAME_JUNK, '').trim().slice(0, 14) || 'Player';
 const activePlayers = () => [...players.values()].filter(p => !p.gone);
 
 function lobbyState() {

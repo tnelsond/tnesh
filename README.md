@@ -22,7 +22,7 @@ npm start
 3. Other phones must be on the same Wi-Fi, or connected to this phone's **hotspot** (that works with no router at all).
 4. The server keeps running in the background while the notification is showing. Stop it with **Stop server** in the app or the notification.
 
-Rebuild after changing the game: `android/build-apk.sh` (needs the toolchain in `~/Android`: JDK 21, the Android SDK with NDK 27 and CMake 3.22.1). The phone runs Node 18, so server code mustn't use newer Node APIs.
+Rebuild after changing the game: `android/build-apk.sh` (needs the toolchain in `~/Android`: JDK 21, the Android SDK with NDK 27 and CMake 3.22.1). The phone runs Node 18 built without ICU, so server code mustn't use newer Node APIs or Unicode property escapes like `\p{L}` in regular expressions (they fail to parse), and `localeCompare` / `Intl` fall back to plain ordering.
 
 ## Modes
 
