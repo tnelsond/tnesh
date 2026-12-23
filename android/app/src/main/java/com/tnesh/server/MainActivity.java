@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
         status = new TextView(this);
         status.setTextColor(Color.parseColor("#ffd166"));
         status.setTextSize(14);
-        status.setText("Starting server…");
+        status.setText("Tnesh " + BuildConfig.VERSION_NAME + ": starting server…");
         bar.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         final Button stop = new Button(this);
         stop.setText("Stop server");
