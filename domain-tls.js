@@ -58,15 +58,26 @@ export function domainTls({ dir, onCert, log = console.log }) {
   const setRecords = (s, subname, type, records) =>
     desec('PATCH', `/domains/${s.domain}/rrsets/`, s.token, [{ subname, type, ttl: TTL, records }]);
 
-  // wait until deSEC's own name server answers with the new TXT value (Let's Encrypt asks it directly)
-  async function waitForTxt(name, value) {
-    const r = new dns.promises.Resolver({ timeout: 3000, tries: 1 });
-    try { r.setServers([(await dns.promises.lookup('ns1.desec.io', { family: 4 })).address]); } catch { await sleep(60000); return; }
-    for (let i = 0; i < 60; i++) {
-      try { if ((await r.resolveTxt(name)).some(parts => parts.join('') === value)) { await sleep(5000); return; } } catch {}
+  // deSEC has two name server groups that update separately; a phone's DNS or Let's Encrypt may ask either one,
+  // and a "no such name" answer can be cached for an hour, so wait until both have a new record
+  async function seenOnAll(name, type, matches) {
+    const servers = [];
+    for (const ns of ['ns1.desec.io', 'ns2.desec.org'])
+      try { const r = new dns.promises.Resolver({ timeout: 3000, tries: 1 }); r.setServers([(await dns.promises.lookup(ns, { family: 4 })).address]); servers.push(r); } catch {}
+    if (!servers.length) { await sleep(120000); return; } // can't ask them directly: give it time
+    for (let i = 0; i < 120; i++) { // up to 10 minutes (ns2 has lagged ~5 minutes)
+      let all = true;
+      for (const r of servers) {
+        try { if (!matches(await r.resolve(name, type))) all = false; } catch { all = false; }
+      }
+      if (all) return;
       await sleep(5000);
     }
   }
+  const waitForTxt = async (name, value) => {
+    await seenOnAll(name, 'TXT', recs => recs.some(parts => parts.join('') === value));
+    await sleep(20000); // margin for deSEC's other locations, which Let's Encrypt also checks from
+  };
 
   function loadCert(domain) {
     try {
@@ -79,33 +90,54 @@ export function domainTls({ dir, onCert, log = console.log }) {
     } catch { return false; }
   }
 
-  const step = msg => { state.message = msg; log(`  [https] ${msg}`); };
+  // each step names itself in the status (with a running seconds count) and gives up after a while, so a stuck step shows which one
+  const step = msg => { state.message = msg; state.stepAt = Date.now(); log(`  [https] ${msg}`); };
+  const within = (secs, what, p) => Promise.race([p, sleep(secs * 1000).then(() => { throw new Error(`${what} took over ${secs} s`); })]);
+
   async function issue(s) {
     step('Checking deSEC token…');
     await desec('GET', `/domains/${s.domain}/`, s.token); // fails fast with a clear message if the token or domain is wrong
-    step('Contacting Let\'s Encrypt…');
+
+    step('Making keys…');
     let accountKey;
     try { accountKey = fs.readFileSync(file('account.key')); }
-    catch { accountKey = await acme.crypto.createPrivateEcdsaKey(); fs.writeFileSync(file('account.key'), accountKey, { mode: 0o600 }); }
+    catch { accountKey = await within(60, 'Making the account key', acme.crypto.createPrivateEcdsaKey()); fs.writeFileSync(file('account.key'), accountKey, { mode: 0o600 }); }
+    const certKey = await within(60, 'Making the certificate key', acme.crypto.createPrivateEcdsaKey());
+    step('Making the certificate request…');
+    const [, csr] = await within(60, 'Making the certificate request', acme.crypto.createCsr({ commonName: `*.${s.domain}`, altNames: [`*.${s.domain}`] }, certKey));
+
     const client = new acme.Client({ directoryUrl: process.env.ACME_STAGING ? acme.directory.letsencrypt.staging : acme.directory.letsencrypt.production, accountKey });
-    const [key, csr] = await acme.crypto.createCsr({ commonName: `*.${s.domain}`, altNames: [`*.${s.domain}`] }, await acme.crypto.createPrivateEcdsaKey());
+    step('Registering with Let\'s Encrypt…');
+    await within(90, 'Registering with Let\'s Encrypt', client.createAccount({ termsOfServiceAgreed: true }));
+    step('Ordering the certificate…');
+    const order = await within(90, 'Ordering the certificate', client.createOrder({ identifiers: [{ type: 'dns', value: `*.${s.domain}` }] }));
     const t0 = Date.now();
-    const cert = await client.auto({
-      csr, termsOfServiceAgreed: true, challengePriority: ['dns-01'], skipChallengeVerification: true,
-      challengeCreateFn: async (authz, challenge, value) => {
+    try {
+      for (const authz of await within(90, 'Getting the challenge', client.getAuthorizations(order))) {
+        if (authz.status === 'valid') continue; // proven recently, no challenge needed
+        const challenge = authz.challenges.find(c => c.type === 'dns-01');
+        if (!challenge) throw new Error('Let\'s Encrypt offered no DNS challenge');
+        const value = await client.getChallengeKeyAuthorization(challenge);
         step(`Setting the DNS challenge for ${s.domain}…`);
         await setRecords(s, '_acme-challenge', 'TXT', [`"${value}"`]);
         step('Waiting for the DNS challenge to go live (up to a few minutes)…');
         await waitForTxt(`_acme-challenge.${s.domain}`, value);
         step('Let\'s Encrypt is checking the DNS challenge…');
-      },
-      challengeRemoveFn: async () => { await setRecords(s, '_acme-challenge', 'TXT', []).catch(() => {}); },
-    });
-    log(`  [https] certificate issued in ${Math.round((Date.now() - t0) / 1000)} s`);
-    fs.writeFileSync(file('key.pem'), key, { mode: 0o600 });
-    fs.writeFileSync(file('cert.pem'), cert);
-    fs.writeFileSync(file('cert.json'), JSON.stringify({ domain: s.domain, staging: !!process.env.ACME_STAGING, issued: new Date().toISOString() }));
+        await within(90, 'Asking Let\'s Encrypt to check', client.completeChallenge(challenge));
+        await within(300, 'Let\'s Encrypt checking the DNS challenge', client.waitForValidStatus(challenge));
+      }
+      step('Collecting the certificate…');
+      const done = await within(180, 'Finalizing the order', client.finalizeOrder(order, csr));
+      const cert = await within(90, 'Downloading the certificate', client.getCertificate(done));
+      log(`  [https] certificate issued in ${Math.round((Date.now() - t0) / 1000)} s`);
+      fs.writeFileSync(file('key.pem'), certKey, { mode: 0o600 });
+      fs.writeFileSync(file('cert.pem'), cert);
+      fs.writeFileSync(file('cert.json'), JSON.stringify({ domain: s.domain, staging: !!process.env.ACME_STAGING, issued: new Date().toISOString() }));
+    } finally {
+      await setRecords(s, '_acme-challenge', 'TXT', []).catch(() => {}); // tidy up the challenge record
+    }
   }
+
 
   // get or renew the certificate if needed; safe to call often
   async function check() {
@@ -124,7 +156,7 @@ export function domainTls({ dir, onCert, log = console.log }) {
       if (daysLeft > RENEW_DAYS) { state.status = 'ready'; state.message = `Trusted certificate for *.${s.domain}, valid ${Math.floor(daysLeft)} more days`; return; }
       state.status = state.cert ? 'ready' : 'working';
       step(state.cert ? 'Renewing the certificate…' : `Getting a certificate for *.${s.domain}…`);
-      await Promise.race([issue(s), sleep(15 * 60e3).then(() => { throw new Error('timed out after 15 minutes'); })]);
+      await within(20 * 60, 'Getting the certificate', issue(s));
       loadCert(s.domain);
       state.status = 'ready';
       state.message = `Trusted certificate for *.${s.domain}`;
@@ -147,6 +179,7 @@ export function domainTls({ dir, onCert, log = console.log }) {
     if (s.token && !pending.has(name)) {
       pending.add(name);
       setRecords(s, ip.replace(/\./g, '-'), 'A', [ip])
+        .then(() => seenOnAll(name, 'A', recs => recs.includes(ip))) // only hand out the name once every deSEC server knows it
         .then(() => { state.hosts[name] = Date.now(); fs.writeFileSync(file('hosts.json'), JSON.stringify(state.hosts)); log(`  [https] ${name} now points to ${ip}`); })
         .catch(e => log(`  [https] couldn't create ${name}: ${e.message}`))
         .finally(() => pending.delete(name));
@@ -157,5 +190,6 @@ export function domainTls({ dir, onCert, log = console.log }) {
   check();
   setInterval(check, state.cert ? 6 * 3600e3 : 5 * 60e3).unref?.(); // retries every 5 minutes, renews from 30 days left
   setInterval(() => { if (state.status !== 'ready') check(); }, 60e3).unref?.(); // picks up a newly saved token quickly
-  return { state, hostFor, check };
+  const info = () => ({ status: state.status, message: state.message + (state.status === 'working' && state.stepAt ? ` (${Math.round((Date.now() - state.stepAt) / 1000)} s)` : '') });
+  return { state, hostFor, check, info };
 }

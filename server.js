@@ -67,7 +67,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url === '/favicon.ico') { res.writeHead(200, { 'Content-Type': MIME['.svg'] }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M5 0L10 9H0z" fill="#06d6a0"/></svg>'); }
   if (url === '/tls-check' && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) { DT?.check(); res.writeHead(204); return res.end(); } // the Android app saved new settings
-  if (url === '/info') { res.writeHead(200, { 'Content-Type': MIME['.json'] }); return res.end(JSON.stringify({ url: joinUrl(), local: LOCAL_NAME ? `http://${LOCAL_NAME}:${PORT}/` : null, tls: DT ? { status: DT.state.status, message: DT.state.message } : null })); }
+  if (url === '/info') { res.writeHead(200, { 'Content-Type': MIME['.json'] }); return res.end(JSON.stringify({ url: joinUrl(), local: LOCAL_NAME ? `http://${LOCAL_NAME}:${PORT}/` : null, tls: DT ? DT.info() : null })); }
   if (url === '/') url = '/index.html';
   if (url === '/host') url = '/host.html';
   for (const [prefix, dir] of MOUNTS) {

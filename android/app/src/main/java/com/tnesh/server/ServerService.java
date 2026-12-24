@@ -168,6 +168,8 @@ public class ServerService extends Service {
             // optional trusted HTTPS (no certificate warning), set up from the app's screen: see domain-tls.js
             Os.setenv("TNESH_DOMAIN_FILE", new File(getFilesDir(), "tnesh_domain").getAbsolutePath(), true);
             Os.setenv("DESEC_TOKEN_FILE", new File(getFilesDir(), "desec_token").getAbsolutePath(), true);
+            Os.setenv("DEBUG", "acme-client", true); // the certificate library's own step log, in server.log
+            Os.setenv("DEBUG_COLORS", "0", true);
             Os.setenv("TLS_DIR", new File(getFilesDir(), "certs-domain").getAbsolutePath(), true);
             Os.setenv("HOME", getFilesDir().getAbsolutePath(), true);
             Os.setenv("TMPDIR", getCacheDir().getAbsolutePath(), true);
