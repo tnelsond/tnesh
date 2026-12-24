@@ -25,6 +25,16 @@ npm start
 
 On the laptop, `JOIN_HTTPS=1 npm start` makes the QR code use HTTPS too.
 
+### No certificate warning (optional, needs your own domain)
+
+Browsers only allow tilt controls on secure pages, and they don't trust the self-signed certificate, so each phone warns once. To avoid that, use a domain whose DNS is at [deSEC](https://desec.io) (free):
+
+1. In deSEC, add a domain such as `tnesh.example.com`, and create an API token.
+2. At your domain's DNS host, add NS records for the subdomain (`tnesh`): `ns1.desec.io` and `ns2.desec.org`.
+3. In the app, under **No-warning HTTPS**, enter the domain and the token and tap **Save**. (On a laptop: `TNESH_DOMAIN=tnesh.example.com DESEC_TOKEN=... JOIN_HTTPS=1 npm start`.)
+
+The server then gets a free Let's Encrypt certificate for `*.tnesh.example.com` (and renews it), and for its LAN address creates a name like `192-168-1-9.tnesh.example.com`. The QR code switches to that name. Game traffic stays on the local network; only DNS lookups and the certificate renewal (every two months) use the internet. Some routers block DNS answers that point at local addresses ("DNS rebinding protection"); if phones can't open the name, allow the domain in the router or keep using the IP address.
+
 Rebuild after changing the game: `android/build-apk.sh` (needs the toolchain in `~/Android`: JDK 21, the Android SDK with NDK 27 and CMake 3.22.1). The phone runs Node 18 built without ICU, so server code mustn't use newer Node APIs or Unicode property escapes like `\p{L}` in regular expressions (they fail to parse), and `localeCompare` / `Intl` fall back to plain ordering.
 
 ## Modes

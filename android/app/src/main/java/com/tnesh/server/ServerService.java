@@ -97,7 +97,7 @@ public class ServerService extends Service {
         String ip = lanIp();
         Notification n = b.setSmallIcon(R.drawable.ic_launcher)
                 .setContentTitle("Tnesh server running")
-                .setContentText(ip != null ? "Players join at " + joinUrl(ip) : "Connect to Wi-Fi or turn on your hotspot")
+                .setContentText(ip != null ? "Open Tnesh for the join code (" + ip + ")" : "Connect to Wi-Fi or turn on your hotspot")
                 .setContentIntent(open)
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "Stop server", stop).build())
@@ -165,6 +165,10 @@ public class ServerService extends Service {
             Os.setenv("LAN_IP_FILE", ipFile().getAbsolutePath(), true);
             Os.setenv("PORT", String.valueOf(PORT), true);
             Os.setenv("JOIN_HTTPS", "1", true); // QR code and join link use HTTPS, for gyro controls
+            // optional trusted HTTPS (no certificate warning), set up from the app's screen: see domain-tls.js
+            Os.setenv("TNESH_DOMAIN_FILE", new File(getFilesDir(), "tnesh_domain").getAbsolutePath(), true);
+            Os.setenv("DESEC_TOKEN_FILE", new File(getFilesDir(), "desec_token").getAbsolutePath(), true);
+            Os.setenv("TLS_DIR", new File(getFilesDir(), "certs-domain").getAbsolutePath(), true);
             Os.setenv("HOME", getFilesDir().getAbsolutePath(), true);
             Os.setenv("TMPDIR", getCacheDir().getAbsolutePath(), true);
             String log = new File(getFilesDir(), "server.log").getAbsolutePath();

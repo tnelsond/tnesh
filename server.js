@@ -4,6 +4,8 @@ import { CHAPTERS } from './shared/campaign.js';
 import zlib from 'zlib';
 import http from 'node:http';
 import https from 'node:https';
+import tls from 'node:tls';
+import { domainTls } from './domain-tls.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -38,7 +40,13 @@ const HTTPS_PORT = PORT === 8080 ? 8443 : PORT + 1000;
 let httpsUp = false;
 const httpUrl = () => `http://${lanIP()}:${PORT}/`;
 // JOIN_HTTPS=1 (the Android app sets it): the QR code and join link go to the HTTPS copy, which has tilt / gyro controls
-const joinUrl = () => process.env.JOIN_HTTPS && httpsUp ? `https://${lanIP()}:${HTTPS_PORT}/` : httpUrl();
+// With a trusted domain set up (domain-tls.js), the link is https://192-168-1-9.<domain>:8443/ and phones show no certificate warning.
+let DT = null;
+const joinUrl = () => {
+  if (!process.env.JOIN_HTTPS || !httpsUp) return httpUrl();
+  const ip = lanIP();
+  return `https://${DT?.hostFor(ip) || ip}:${HTTPS_PORT}/`;
+};
 
 // ---------------- static files ----------------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
@@ -58,7 +66,8 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': MIME['.png'], 'Cache-Control': 'no-cache' }); return res.end(png);
   }
   if (url === '/favicon.ico') { res.writeHead(200, { 'Content-Type': MIME['.svg'] }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M5 0L10 9H0z" fill="#06d6a0"/></svg>'); }
-  if (url === '/info') { res.writeHead(200, { 'Content-Type': MIME['.json'] }); return res.end(JSON.stringify({ url: joinUrl(), local: LOCAL_NAME ? `http://${LOCAL_NAME}:${PORT}/` : null })); }
+  if (url === '/tls-check' && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) { DT?.check(); res.writeHead(204); return res.end(); } // the Android app saved new settings
+  if (url === '/info') { res.writeHead(200, { 'Content-Type': MIME['.json'] }); return res.end(JSON.stringify({ url: joinUrl(), local: LOCAL_NAME ? `http://${LOCAL_NAME}:${PORT}/` : null, tls: DT ? { status: DT.state.status, message: DT.state.message } : null })); }
   if (url === '/') url = '/index.html';
   if (url === '/host') url = '/host.html';
   for (const [prefix, dir] of MOUNTS) {
@@ -1701,15 +1710,33 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-// HTTPS copy of the game (self-signed cert in ./certs): phones only allow motion sensors
-// (tilt-to-look, shake) on secure pages. Same game, same players, just a different address.
-try {
-  const opts = { key: fs.readFileSync(path.join(ROOT, 'certs/key.pem')), cert: fs.readFileSync(path.join(ROOT, 'certs/cert.pem')) };
-  const secure = https.createServer(opts, server.listeners('request')[0]);
+// HTTPS copy of the game: phones only allow motion sensors (tilt-to-look, shake) on secure pages.
+// Same game, same players, just a different address. Two certificates:
+//  - self-signed, in ./certs: for https://<ip>:8443/ (the browser warns once)
+//  - trusted, for *.<domain>, if TNESH_DOMAIN is set up (see domain-tls.js): no warning
+let secure = null, domainCtx = null;
+const selfSigned = (() => { try { return { key: fs.readFileSync(path.join(ROOT, 'certs/key.pem')), cert: fs.readFileSync(path.join(ROOT, 'certs/cert.pem')) }; } catch { return null; } })();
+function startSecure(opts) {
+  secure = https.createServer({
+    ...opts,
+    // browsers send the name they asked for: names under the domain get the trusted certificate, plain IP addresses the default one
+    SNICallback: (name, cb) => cb(null, domainCtx && DT && name.endsWith('.' + DT.state.domain) ? domainCtx : undefined),
+  }, server.listeners('request')[0]);
   const wss2 = new WebSocketServer({ server: secure, path: '/ws', perMessageDeflate: DEFLATE });
   wss2.on('connection', wss.listeners('connection')[0]);
-  secure.listen(HTTPS_PORT, '0.0.0.0', () => (httpsUp = true, console.log(`  Motion controls (tilt / shake) need:  ${httpUrl().replace('http:', 'https:').replace(':' + PORT, ':' + HTTPS_PORT)}  (accept the certificate warning once)\n`)));
-} catch (e) { console.log('  (no certs/ folder: HTTPS for motion controls is off)'); }
+  secure.listen(HTTPS_PORT, '0.0.0.0', () => { httpsUp = true; console.log(`  Motion controls (tilt / shake):      ${joinUrl().startsWith('https') ? joinUrl() : httpUrl().replace('http:', 'https:').replace(':' + PORT, ':' + HTTPS_PORT)}\n`); });
+}
+if (process.env.TNESH_DOMAIN || process.env.TNESH_DOMAIN_FILE) {
+  DT = domainTls({
+    dir: process.env.TLS_DIR || path.join(ROOT, 'certs-domain'),
+    onCert: st => {
+      domainCtx = tls.createSecureContext({ key: st.key, cert: st.cert });
+      if (!secure) startSecure({ key: st.key, cert: st.cert });
+    },
+  });
+}
+if (!secure && selfSigned) startSecure(selfSigned);
+if (!secure && !DT) console.log('  (no certs/ folder: HTTPS for motion controls is off)');
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n  🎮 Tnesh running!\n\n  Host screen (open on this laptop):  http://localhost:${PORT}/host`);

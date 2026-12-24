@@ -27,7 +27,9 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.text.InputType;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -40,7 +42,9 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.file.Files;
+import java.io.FileOutputStream;
 import java.util.List;
+import org.json.JSONObject;
 
 /**
  * The server's control screen: status, join address, QR code, and buttons to play in the browser.
@@ -51,7 +55,8 @@ public class MainActivity extends Activity {
     private static final String LOCAL = "http://127.0.0.1:" + ServerService.PORT + "/";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private TextView status, address, log;
+    private TextView status, address, log, tlsStatus;
+    private EditText domainIn, tokenIn;
     private ImageView qr;
     private Button playBtn, shareBtn, batteryBtn, stopBtn, copyBtn;
     private String joinUrl = null, qrFor = null;
@@ -136,6 +141,25 @@ public class MainActivity extends Activity {
         stopBtn.setOnClickListener(v -> startService(new Intent(this, ServerService.class).setAction(ServerService.ACTION_STOP)));
         col.addView(stopBtn, wide());
 
+        // ---- optional: trusted HTTPS with your own domain, so other phones get no certificate warning ----
+        TextView th = text("No-warning HTTPS (optional)", 16, "#ffd166");
+        th.setPadding(0, dp(26), 0, dp(4));
+        col.addView(th);
+        TextView te = text("With a domain whose DNS is at deSEC, phones open a trusted address like 192-168-1-9.your.domain instead and see no warning. Needs internet now and then for the certificate.", 12, "#aaaacc");
+        col.addView(te);
+        tlsStatus = text("", 13, "#06d6a0");
+        tlsStatus.setPadding(0, dp(8), 0, dp(4));
+        col.addView(tlsStatus);
+        domainIn = field("Domain, e.g. tnesh.tnelsond.com", false);
+        String savedDomain = readFile(new File(getFilesDir(), "tnesh_domain")).trim();
+        domainIn.setText(savedDomain.isEmpty() ? "tnesh.tnelsond.com" : savedDomain);
+        col.addView(domainIn, wide());
+        tokenIn = field(new File(getFilesDir(), "desec_token").exists() ? "deSEC token (saved; type to replace)" : "deSEC API token", true);
+        col.addView(tokenIn, wide());
+        Button save = button("Save", "#118ab2", "#ffffff");
+        save.setOnClickListener(v -> saveTls());
+        col.addView(save, wide());
+
         TextView bg = text("The server keeps running after you leave this screen, while its notification shows. You can close this app and play in your browser.", 12, "#8888aa");
         bg.setPadding(0, dp(14), 0, 0);
         col.addView(bg);
@@ -175,6 +199,31 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    private EditText field(String hint, boolean secret) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setHintTextColor(Color.parseColor("#666688"));
+        e.setTextColor(Color.WHITE);
+        e.setSingleLine(true);
+        e.setInputType(secret ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        return e;
+    }
+
+    private void saveTls() {
+        String domain = domainIn.getText().toString().trim().toLowerCase();
+        String token = tokenIn.getText().toString().trim();
+        try {
+            try (FileOutputStream o = new FileOutputStream(new File(getFilesDir(), "tnesh_domain"))) { o.write(domain.getBytes()); }
+            if (!token.isEmpty()) try (FileOutputStream o = new FileOutputStream(new File(getFilesDir(), "desec_token"))) { o.write(token.getBytes()); }
+        } catch (Exception e) { Toast.makeText(this, "Couldn't save: " + e.getMessage(), Toast.LENGTH_LONG).show(); return; }
+        tokenIn.setText("");
+        tokenIn.setHint("deSEC token (saved; type to replace)");
+        tlsStatus.setText("Saved. Checking\u2026");
+        new Thread(() -> { // ask the server to look at the new settings now
+            try { HttpURLConnection c = (HttpURLConnection) new URL(LOCAL + "tls-check").openConnection(); c.getResponseCode(); c.disconnect(); } catch (Exception ignored) {}
+        }).start();
+    }
+
     private LinearLayout.LayoutParams wide() {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         p.topMargin = dp(10);
@@ -196,9 +245,16 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             String info = ping();
             boolean up = info != null;
-            boolean httpsReady = up && info.contains("https://"); // until the HTTPS copy is listening, the server's QR still points at plain HTTP
+            boolean httpsReady = up && info.contains("\"url\":\"https://"); // until the HTTPS copy is listening, the server's QR still points at plain HTTP
             String ip = ServerService.lanIp();
-            String url = ip == null ? null : ServerService.joinUrl(ip);
+            String parsedUrl = null, tls = "";
+            try {
+                JSONObject j = new JSONObject(info);
+                if (ip != null) parsedUrl = j.getString("url"); // the server picks the address: trusted name if set up, otherwise the IP
+                JSONObject t = j.optJSONObject("tls");
+                if (t != null) tls = t.optString("message");
+            } catch (Exception ignored) {}
+            final String tlsMsg = tls, url = parsedUrl;
             Bitmap code = null;
             if (httpsReady && url != null && !url.equals(qrFor)) code = fetchQr();
             final Bitmap qrBmp = code;
@@ -207,6 +263,7 @@ public class MainActivity extends Activity {
                 updateBattery();
                 if (up) {
                     joinUrl = url;
+                    tlsStatus.setText(tlsMsg);
                     if (url == null) {
                         status.setText("Server running, but there's no Wi-Fi");
                         address.setText("Join a Wi-Fi network or turn on your hotspot");
