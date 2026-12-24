@@ -64,19 +64,6 @@ Each module sits at its **own terminal** in your area, so you walk between them.
 
 The crew wins when every module is defused. There is no saboteur: everyone is on the same side. The bomb explodes after 3 strikes or when time runs out. Friendly fire is on at 50%.
 
-**📜 Adventure**: a co-op story campaign in five chapters, each on its own map. Pick a chapter in the lobby (the map picker is replaced by the chapter list). When a chapter is won, the next one starts by itself after the results screen.
-
-- **Story:** each chapter opens and closes with a story card. The current objective, its progress and the team's lives sit at the top of the screen, with a hint line under it when a step has a clue. Objectives show as markers in the world (light beams, cages, posts, stones, rods, a build zone) and as diamonds on the radar.
-- **Lives:** the team shares 4 + 2 per player. Every death costs one, and you respawn at the last objective you finished. Run out and the chapter is lost (play it again from the lobby). There's no friendly fire.
-- **Objective types:** reach a spot; free captives from guarded cages (stand next to one for 1.5 s); a posts puzzle where you touch posts in the order the clue gives (a wrong post resets them and calls in guards); collect scattered items; stand on every stone at the same time (one person per stone, up to 3); charge lightning rods by standing at them while robots attack; place blocks in a marked zone; survive waves; follow a trail of markers; and a boss with a health bar.
-- **Chapters:**
-  1. 🦊 **The Fox of the Pueblo** (after *The Curse of Capistrano*, Green Valley): ride into the pueblo, free 3 villagers, carve a Z on four posts (stand among them facing the church flag: front-left, front-right, back-left, back-right), then defeat Capitán Ramón.
-  2. 🚩 **The Barricade** (after *Les Misérables*, Old Town): build the barricade, hold it through 3 waves, carry the wounded through the sewers, then face Inspector Javert, who can't be hurt while his flying informers are around.
-  3. 🗝️ **The Prisoner of the Château d'If** (after *The Count of Monte Cristo*, Archipelago): reach the Abbé Faria's cell, stand on his stones together, gather 5 pieces of treasure, then unmask Fernand Mondego.
-  4. ⚡ **The Creature** (after *Frankenstein*, Frozen Peaks): charge 3 lightning rods, follow the creature's tracks, then bring down the Creature, which heals itself unless someone stands at a rod.
-  5. ✨ **The Celestial City** (after *The Pilgrim's Progress*, Summit Spiral): knock at the Wicket Gate (Faith, Hope, Charity, the order from 1 Corinthians 13:13), gather the scrolls, escape Vanity Fair, climb the Hill Difficulty, then defeat the flying Apollyon.
-- **Scaling:** robots and bosses get tougher with each chapter and with more players. Bosses call in helpers every so often.
-
 **🤖 Robot Siege**: all players team up to defend a reactor core in the middle of the map against 8 waves of robots.
 - **Lanes:** robots enter through two red **ROBOT GATES** at the map edge and march down two lanes, marked with orange arrows on the ground, to the core. Buildings and trees are kept off the lanes. Robots only leave a lane to chase a player who gets close.
 - **Waves:** You get 35 seconds before the first wave and 25 seconds between waves. If everyone taps READY in the 🛒 shop, the next wave starts straight away.

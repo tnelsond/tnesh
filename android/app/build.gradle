@@ -10,7 +10,7 @@ tasks.register('zipNodeProject', Zip) {
     archiveFileName = 'nodejs-project.zip'
     destinationDirectory = genAssets.map { it.dir('nodejs-project-zip') }
     from(gameDir) {
-        include 'server.js', 'adventure.js', 'mdns.js', 'domain-tls.js', 'package.json'
+        include 'server.js', 'mdns.js', 'domain-tls.js', 'package.json'
         include 'shared/**', 'public/**'
         include 'node_modules/**'
         exclude 'node_modules/three/**'
@@ -31,8 +31,8 @@ android {
         applicationId 'com.tnesh.server'
         minSdk 24
         targetSdk 35
-        versionCode 9
-        versionName '1.8'
+        versionCode 10
+        versionName '1.9'
         ndk { abiFilters(*(project.findProperty('abi')?.split(',') ?: ['arm64-v8a', 'armeabi-v7a'])) } // -Pabi=arm64-v8a for a smaller APK
         externalNativeBuild { cmake { cppFlags '-std=c++17'; arguments '-DANDROID_STL=c++_shared' } }
     }

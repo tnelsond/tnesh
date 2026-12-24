@@ -1,7 +1,6 @@
 import { MAPS } from '/shared/world.js';
 import { LANGS } from '/shared/puzzles.js';
 import { WEAPONS } from '/shared/weapons.js';
-import { CHAPTERS } from '/shared/campaign.js';
 import { Game, SEC_ICON } from './game.js';
 import { Controls } from './controls.js';
 import { PuzzleUI } from './puzzleui.js';
@@ -29,7 +28,6 @@ let langs = JSON.parse(localStorage.getItem('langs') || '[]');
 let panelMid = null;
 let myId = null, lobby = null, joined = false, mode = 'versus', inGame = false;
 let mergeAsk = null, mergeWait = null;
-let adv = null, advMarkersSent = null, storyTimer = 0;
 let siege = null, myUp = { credits: 0, up: {}, maxHp: 100 };
 let role = null, modules = [], players = new Map(), coop = null, sabReadyAt = 0, meetingVoted = false;
 
@@ -138,8 +136,6 @@ function goFullscreen() {
 
 // ---------------- lobby ----------------
 document.querySelectorAll('.mode').forEach(b => b.onclick = () => { net.send({ t: 'settings', mode: b.dataset.mode }); });
-$('chapSel').innerHTML = CHAPTERS.map((C, i) => `<button data-ch="${i}"><b>${C.icon} ${i + 1}. ${C.title}</b><small>${C.from}</small></button>`).join('');
-$('chapSel').querySelectorAll('button').forEach(b => b.onclick = () => net.send({ t: 'settings', chapter: +b.dataset.ch }));
 $('mapSel').innerHTML = [['random', '🎲 Random', 'Surprise me'], ...Object.entries(MAPS).map(([k, v]) => [k, v.name, v.desc])].map(([k, n, d]) => `<button data-map="${k}"><b>${n}</b><small>${d}</small></button>`).join('');
 $('mapSel').querySelectorAll('button').forEach(b => b.onclick = () => net.send({ t: 'settings', map: b.dataset.map }));
 $('startBtn').onclick = () => { unlockAudio(); goFullscreen(); net.send({ t: 'startGame', mode: lobby?.settings?.mode || 'versus' }); };
@@ -148,9 +144,6 @@ function renderLobby() {
   $('lobbyPlayers').innerHTML = lobby.players.map(p => `<span class="chip ${p.connected ? '' : 'off'}" style="background:${p.color}">${esc(p.name)}${p.id === myId ? ' (you)' : ''} ${{ bot: '🤖', knight: '🛡️', alien: '👽', bear: '🐻', ninja: '🥷', blob: '🟢' }[p.model] || ''}${WEAPONS[p.weapon]?.icon || ''}${SEC_ICON[p.sec] || ''}${{ waterwalk: '🌊', climb: '🧗', xray: '👁️', fireproof: '🧯', blastproof: '💥', bulletproof: '🦺', heavy: '🪨', chill: '🧊', jammer: '📵', lifesteal: '🧛', regen: '🩹', doublejump: '🦘', quick: '👟', tough: '💪', headhunter: '🎯', mindshield: '🪖', hitter: '🥊' }[p.passive] || ''}${(p.langs || []).map(l => LANGS[l]?.flag || '').join('')}</span>`).join('') || '<i>Nobody yet</i>';
   document.querySelectorAll('.mode').forEach(b => b.classList.toggle('sel', b.dataset.mode === lobby.settings.mode));
   const coopSel = lobby.settings.mode === 'coop';
-  const advSel = lobby.settings.mode === 'adventure';
-  show('chapRow', advSel); show('mapSel', !advSel);
-  $('chapSel').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.ch === (lobby.settings.chapter || 0)));
   show('langRow', coopSel); document.querySelectorAll('.coop-only').forEach(e => e.classList.toggle('hidden', !coopSel));
   $('mapSel').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.map === (lobby.settings.map || 'random')));
 }
@@ -188,8 +181,7 @@ function startGame(m) {
   players = new Map(m.players.map(p => [p.id, p]));
   mode = m.mode;
   for (const id of ['panel', 'manual', 'meeting', 'sabMenu', 'results', 'shop']) setOverlay(id, false);
-  siege = null; adv = null; advMarkersSent = null; myUp = { credits: 0, up: {}, maxHp: 100 }; mergeAsk = mergeWait = null;
-  show('advHint', false); show('bossBar', false);
+  siege = null; myUp = { credits: 0, up: {}, maxHp: 100 }; mergeAsk = mergeWait = null;
   show('shopBtn', m.mode === 'siege');
   show('manualBtn', false); show('meetBtn', false); show('sabBtn', false); show('ghostMsg', false); show('deadMsg', false);
   setTimeout(() => {
@@ -289,16 +281,6 @@ function frame(dt) {
     top.push({ name: 'You', color: '#fff', k: me.kills });
     top.sort((a, b) => b.k - a.k);
     $('status').innerHTML = `<span class="timer">${fmt(t)}</span>` + top.slice(0, 3).map(p => `<span style="color:${p.color}">${esc(p.name)} ${p.k}</span>`).join(' · ');
-  } else if (mode === 'adventure' && adv) {
-    $('status').innerHTML = `<span class="timer">${adv.icon} ${adv.step + 1}/${adv.steps}</span>${esc(adv.text)}${adv.prog ? ` · <b>${esc(adv.prog)}</b>` : ''} · <span title="team lives">❤ ${Math.max(0, adv.lives)}</span>`;
-    show('advHint', !!adv.hint); if (adv.hint && $('advHint').textContent !== adv.hint) $('advHint').textContent = adv.hint;
-    show('bossBar', !!adv.boss);
-    if (adv.boss) {
-      $('bossName').textContent = `${adv.boss.name}${adv.boss.shield ? ' 🛡️ shielded' : adv.boss.healing ? ' 💚 healing' : ''}`;
-      $('bossFill').style.width = (adv.boss.hp / adv.boss.max * 100) + '%';
-      $('bossBar').classList.toggle('shield', adv.boss.shield); $('bossBar').classList.toggle('heal', adv.boss.healing);
-    }
-    if (advMarkersSent !== adv) { advMarkersSent = adv; game.setMarkers?.(adv.markers); }
   } else if (mode === 'siege' && siege) {
     const pct = Math.round(siege.core / siege.coreMax * 100);
     const coreBar = `<span class="corebar"><i style="width:${pct}%;background:${pct > 50 ? '#4dd8ff' : pct > 25 ? '#ffd166' : '#ef476f'}"></i></span>`;
@@ -546,13 +528,6 @@ function onMsg(m) {
     case 'strike': sfx.strike(); toast(`✖ STRIKE ${m.strikes}! ${esc(m.reason || '')}`, 3000); game.shake = 0.5; break;
     case 'solved': sfx.solve(); feed(`✔ ${esc(m.name)} defused a module`); break;
     case 'alert': toast(m.msg, 3500); sfx.alarm(); break;
-    case 'adv': adv = m; break;
-    case 'story': {
-      $('storyIcon').textContent = m.icon || ''; $('storyTitle').textContent = m.title; $('storySub').textContent = m.sub || '';
-      $('storyLines').innerHTML = (m.lines || []).map(l => `<p>${esc(l)}</p>`).join('');
-      show('story', true); clearTimeout(storyTimer); storyTimer = setTimeout(() => show('story', false), (m.dur || 8) * 1000);
-      sfx.solve?.(); break;
-    }
     case 'effect': {
       if (m.kind === 'blackout') { $('blackout').classList.add('on'); toast('🌑 Something cut your lights…'); setTimeout(() => $('blackout').classList.remove('on'), m.dur * 1000); }
       if (m.kind === 'jam') { $('manualBody').classList.add('jammed'); toast('📡 Your manual is being jammed!'); setTimeout(() => $('manualBody').classList.remove('jammed'), m.dur * 1000); }
@@ -590,8 +565,8 @@ function onMsg(m) {
     case 'over': {
       puzzles.stop();
       for (const id of ['panel', 'manual', 'meeting', 'sabMenu', 'role', 'shop']) setOverlay(id, false);
-      const won = m.mode === 'versus' ? m.winner === myId : m.mode === 'siege' || m.mode === 'adventure' ? m.winner === 'crew' : (m.winner === 'crew') !== !!role?.saboteur;
-      $('resTitle').innerHTML = m.mode === 'adventure' ? (won ? '📜 CHAPTER COMPLETE!' : '💀 THE PARTY FELL') : m.mode === 'versus' ? (won ? '🏆 VICTORY!' : 'MATCH OVER') : m.mode === 'siege' ? (won ? '🛡️ CORE DEFENDED!' : '💥 CORE DESTROYED') : (m.winner === 'crew' ? '🎉 CREW WINS!' : '💥 SABOTAGE!');
+      const won = m.mode === 'versus' ? m.winner === myId : m.mode === 'siege' ? m.winner === 'crew' : (m.winner === 'crew') !== !!role?.saboteur;
+      $('resTitle').innerHTML = m.mode === 'versus' ? (won ? '🏆 VICTORY!' : 'MATCH OVER') : m.mode === 'siege' ? (won ? '🛡️ CORE DEFENDED!' : '💥 CORE DESTROYED') : (m.winner === 'crew' ? '🎉 CREW WINS!' : '💥 SABOTAGE!');
       $('resText').textContent = m.text;
       $('resBoard').innerHTML = `<table><tr><th>Player</th><th>Kills</th><th>Deaths</th></tr>${m.board.map(b => `<tr><td style="color:${b.color}">${esc(b.name)}${b.saboteur ? ' 😈' : ''}</td><td>${b.kills}</td><td>${b.deaths}</td></tr>`).join('')}</table>`;
       setOverlay('results', true);

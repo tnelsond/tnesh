@@ -105,10 +105,8 @@
     <div class="modes">
       <button class="mode" data-mode="versus"><b>⚔️ VERSUS</b><small>Free-for-all brawl. First to 15 eliminations wins.</small></button>
       <button class="mode" data-mode="siege"><b>🤖 ROBOT SIEGE</b><small>Team up to defend the reactor core against 8 waves of robots. Earn credits and buy upgrades between waves.</small></button>
-      <button class="mode" data-mode="adventure"><b>📜 ADVENTURE</b><small>A co-op story campaign: five chapters of quests, puzzles and bosses, after Zorro, Les Misérables, Monte Cristo, Frankenstein and The Pilgrim's Progress.</small></button>
       <button class="mode" data-mode="coop"><b>💣 CO-OP BOMB</b><small>Each player has a terminal in their own area. Someone ELSE has your manual. Talk it out!</small></button>
     </div>
-    <div id="chapRow" class="hidden"><div class="label">Chapter <small>(each chapter has its own map; when you finish one, the next starts by itself)</small></div><div class="row maps" id="chapSel"></div></div>
     <div class="row maps" id="mapSel"></div>
     <div id="langRow">
       <div class="label">Languages you can read <small>(co-op: you'll get a manual in that language)</small></div>
@@ -172,8 +170,6 @@
   </div>
   <div id="feed"></div>
   <div id="toast"></div>
-  <div id="advHint" class="hidden"></div>
-  <div id="bossBar" class="hidden"><b id="bossName"></b><span class="bar"><i id="bossFill"></i></span></div>
   <div id="marker">▼<span>TERMINAL</span></div>
   <div id="deadMsg" class="hidden">💀 <span id="deadText">Respawning…</span></div>
   <div id="ghostMsg" class="hidden">👻 You were ejected — you can still solve puzzles and talk, but can't fight.</div>
@@ -202,7 +198,6 @@
 <div id="sabMenu" class="overlay hidden"><div class="ov-inner"><div class="ov-head"><b>😈 SABOTAGE</b><button class="close" data-close="sabMenu">✕</button></div><div id="sabBody"></div></div></div>
 <div id="shop" class="overlay hidden"><div class="ov-inner"><div class="ov-head"><b>🛒 UPGRADES</b> <span id="shopCredits"></span><button class="close" data-close="shop">✕</button></div><div id="shopBody"></div><button id="readyBtn" class="big">✔ READY FOR NEXT WAVE</button></div></div>
 <div id="role" class="overlay hidden"><div class="ov-inner center"><div id="roleBody"></div><button class="big" data-close="role">GOT IT</button></div></div>
-<div id="story" class="hidden"><div class="story-in"><div id="storyIcon"></div><h2 id="storyTitle"></h2><p id="storySub"></p><div id="storyLines"></div></div></div>
 <div id="results" class="overlay hidden"><div class="ov-inner center"><h2 id="resTitle"></h2><p id="resText"></p><div id="resBoard"></div><p class="hint">Back to lobby in a few seconds…</p></div></div>
 <div id="rotate">📱↻ Rotate your phone sideways</div>
 

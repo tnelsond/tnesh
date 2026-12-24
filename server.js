@@ -1,6 +1,4 @@
 import { startMdns } from './mdns.js';
-import { makeAdventure } from './adventure.js';
-import { CHAPTERS } from './shared/campaign.js';
 import zlib from 'zlib';
 import http from 'node:http';
 import https from 'node:https';
@@ -131,7 +129,7 @@ const sockets = new Set();
 let nextId = 1;
 let G = null; // current match
 let phase = 'lobby';
-let settings = { saboteur: 'auto', mode: 'versus', map: 'random', destruct: false, chapter: 0 };
+let settings = { saboteur: 'auto', mode: 'versus', map: 'random', destruct: false };
 
 const now = () => Date.now() / 1000;
 // NETSTATS=1 prints bytes/messages per second in each direction (for tuning)
@@ -166,14 +164,13 @@ function startMatch(mode) {
   if (!list.length) return;
   const seed = Math.floor(Math.random() * 1e9);
   const coop = mode === 'coop';
-  const adventure = mode === 'adventure', chapter = Math.max(0, Math.min(CHAPTERS.length - 1, settings.chapter | 0));
-  const map = adventure ? CHAPTERS[chapter].map : MAP_IDS.includes(settings.map) ? settings.map : MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)];
+  const map = MAP_IDS.includes(settings.map) ? settings.map : MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)];
   const siege = mode === 'siege';
   const world = new World(seed, { zones: coop ? list.length : 0, map, siege });
   G = {
     mode, seed, map, world, destruct: settings.destruct, explosions: [], mines: [], mineId: 1, start: now(), drones: [], droneId: 1, nextDrone: now() + 25,
     timeLimit: coop ? 360 + 100 * list.length : 300, killLimit: 15,
-    strikes: 0, saboteur: null, meeting: null, over: false, rng: mulberry32(seed), chapter,
+    strikes: 0, saboteur: null, meeting: null, over: false, rng: mulberry32(seed),
   };
   G.pickups = world.powerSpots.map((sp, i) => ({ i, type: randPickup(), active: true, at: 0 }));
   // throwable crates and barrels lying around (for the telekinesis gun)
@@ -194,7 +191,6 @@ function startMatch(mode) {
   for (const p of activePlayers()) if (!list.includes(p)) p.inMatch = false;
 
   if (coop) setupCoop(list);
-  if (adventure) ADV.start(list);
   if (siege) {
     G.timeLimit = 0;
     G.siege = { wave: 0, phase: 'prep', nextAt: now() + PREP_FIRST, core: CORE_HP, coreP: world.core, queue: [], ready: new Set(), spawns: siegeSpawns(world, G.rng), earned: 150 };
@@ -213,7 +209,6 @@ function startMatch(mode) {
   if (coop) for (const p of list) sendRole(p);
   for (const p of list) { p.rideOn = null; p.mergeAsk = null; }
   if (siege) { for (const p of list) sendUp(p); broadcast(siegeState()); }
-  if (adventure) ADV.sendState(true);
   broadcast(lobbyState());
   coopStatus();
 }
@@ -324,8 +319,7 @@ function endMatch(winner, text) {
     .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
   broadcast({ t: 'over', mode: G.mode, winner, text, board, saboteur: sab ? sab.name : null });
   phase = 'results';
-  const next = G.mode === 'adventure' && winner === 'crew' ? G.nextChapter : null; // adventure: the next chapter starts by itself
-  setTimeout(() => { phase = 'lobby'; G = null; for (const [id, p] of players) { if (!p.ws || p.gone) players.delete(id); else p.inMatch = false; } broadcast(lobbyState()); if (next !== null && next !== undefined) { settings.chapter = next; startMatch('adventure'); } }, 14000);
+  setTimeout(() => { phase = 'lobby'; G = null; for (const [id, p] of players) { if (!p.ws || p.gone) players.delete(id); else p.inMatch = false; } broadcast(lobbyState()); }, 14000);
 }
 
 function damage(target, amount, attacker, how) {
@@ -339,7 +333,7 @@ function damage(target, amount, attacker, how) {
   if (attacker && attacker !== target && attacker.growUntil > now()) amount *= 6; // ...and deal six times as much
   if (attacker && attacker !== target && target.paintedUntil > now()) amount *= 1.3; // painted: 30% more from every hit
   if (G.mode === 'coop' && attacker && attacker !== target && attacker.id !== undefined) amount *= 0.5;
-  if ((G.mode === 'siege' || G.mode === 'adventure') && attacker && attacker !== target && attacker.id !== undefined) return; // no friendly fire
+  if (G.mode === 'siege' && attacker && attacker !== target && attacker.id !== undefined) return; // no friendly fire
   if (target.tank >= 0) { // the tank soaks all damage
     const k = G.tanks[target.tank];
     k.hp -= amount;
@@ -371,7 +365,6 @@ function die(target, attacker, how) {
     unstack(target); tkRelease(target, false);
     target.rockets = 0; target.grenades = 0; target.nades = 0; target.cluster = 0; target.armor = 0; sendInv(target);
     target.respawnAt = now() + (G.mode === 'versus' ? 4 : 6);
-    if (G.mode === 'adventure') ADV.onDeath(target);
     if (attacker && attacker !== target && attacker.kills !== undefined) attacker.kills++;
     else if (G.mode === 'versus' && !attacker) target.kills = Math.max(0, target.kills - 1);
     broadcast({ t: 'kill', victim: target.id, killer: attacker ? attacker.id : null, how });
@@ -1060,8 +1053,6 @@ function updateSiege(dt) {
   if (t > (S.stateAt || 0)) { S.stateAt = t + 0.5; broadcast(siegeState()); }
 }
 
-const ADV = makeAdventure({ getG: () => G, players, broadcast, send, damage, blast, now, ROBOTS, endMatch });
-
 // ---------------- tick ----------------
 let lastTick = now();
 setInterval(() => {
@@ -1080,7 +1071,7 @@ setInterval(() => {
     if (!p.inMatch) continue;
     if (!p.alive && t > p.respawnAt && !G.over) {
       p.alive = true; p.hp = maxHp(p);
-      p.pos = G.mode === 'coop' ? G.world.zones[p.zone].spawn.slice() : G.mode === 'siege' ? siegeSpawn() : G.mode === 'adventure' ? ADV.spawnPos() : clearSpawn(G.world);
+      p.pos = G.mode === 'coop' ? G.world.zones[p.zone].spawn.slice() : G.mode === 'siege' ? siegeSpawn() : clearSpawn(G.world);
       broadcast({ t: 'respawn', id: p.id, p: p.pos });
     }
     if (p.alive && p.hp < maxHp(p) && t - p.lastHurt > (p.passive === 'regen' ? 1.5 : 4)) p.hp = Math.min(maxHp(p), p.hp + (p.passive === 'regen' ? 24 : 12) * dt); // Fast Regen: sooner and twice as fast
@@ -1101,7 +1092,6 @@ setInterval(() => {
   if (G.paint?.length && G.paint[0] && G.paint.some(q => t > q.until)) { const del = G.paint.filter(q => t > q.until).map(q => q.id); G.paint = G.paint.filter(q => t <= q.until); broadcast({ t: 'paint', add: [], del }); }
   if (G.paint?.length && Math.floor(t * 4) !== Math.floor((t - dt) * 4)) for (const d of G.drones) if (onEnemyPaint(d, t)) d.slowUntil = Math.max(d.slowUntil || 0, t + 0.3); // robots wade through paint
   if (G.mode === 'siege' && !G.over && !rewinding) updateSiege(dt);
-  if (G.mode === 'adventure' && !G.over && !rewinding) ADV.update(dt);
   if (G.drones.length && !rewinding) updateMinions(t, dt);
   if (!G.hist?.length || t - G.hist.at(-1).t >= 0.1) { // Recall: the last 6.5 s of everyone's position and health
     (G.hist ||= []).push({ t, p: new Map([...players.values()].filter(q => q.inMatch).map(q => [q.id, { pos: q.pos.slice(), hp: q.hp, armor: q.armor || 0, alive: q.alive }])), d: new Map(G.drones.map(d => [d.id, { p: d.p.slice(), hp: d.hp }])), core: G.siege?.core });
@@ -1197,7 +1187,7 @@ function handle(ws, m) {
       if (G && phase !== 'lobby') {
         if (!pl.inMatch && G.mode !== 'coop') { // late join into versus / siege
           Object.assign(pl, { inMatch: true, hp: 100, alive: true, kills: 0, deaths: 0, respawnAt: 0, shieldUntil: 0, lastHurt: 0, ghost: false, modules: [], grap: null, ...INV0() });
-          pl.pos = G.mode === 'siege' ? siegeSpawn() : G.mode === 'adventure' ? ADV.spawnPos() : clearSpawn(G.world);
+          pl.pos = G.mode === 'siege' ? siegeSpawn() : clearSpawn(G.world);
           if (G.siege) { pl.credits = G.siege.earned; pl.up = {}; }
         }
         send(ws, {
@@ -1215,13 +1205,12 @@ function handle(ws, m) {
         send(ws, { t: 'pdmg', list: G.world.panels.map((P, i) => [i, P.alive ? P.hp : 0]).filter(([, hp]) => hp < 1) }); // building damage so far
         send(ws, stackState());
         if (G.siege && pl.inMatch) { sendUp(pl); send(ws, siegeState()); }
-        if (G.adv) ADV.sendState(true);
         coopStatus();
       }
       return;
     }
-    case 'settings': if (m.saboteur) settings.saboteur = m.saboteur; if (m.mode) settings.mode = m.mode; if (Number.isInteger(m.chapter) && m.chapter >= 0 && m.chapter < CHAPTERS.length) settings.chapter = m.chapter; if (m.map && (m.map === 'random' || MAP_IDS.includes(m.map))) settings.map = m.map; if (typeof m.destruct === 'boolean') settings.destruct = m.destruct; broadcast(lobbyState()); return;
-    case 'startGame': if (phase === 'lobby') startMatch(['coop', 'siege', 'adventure'].includes(m.mode) ? m.mode : 'versus'); return;
+    case 'settings': if (m.saboteur) settings.saboteur = m.saboteur; if (['versus', 'coop', 'siege'].includes(m.mode)) settings.mode = m.mode; if (m.map && (m.map === 'random' || MAP_IDS.includes(m.map))) settings.map = m.map; if (typeof m.destruct === 'boolean') settings.destruct = m.destruct; broadcast(lobbyState()); return;
+    case 'startGame': if (phase === 'lobby') startMatch(['coop', 'siege'].includes(m.mode) ? m.mode : 'versus'); return;
     case 'endGame': if (G && !G.over) endMatch(null, 'Match ended by host.'); return;
     case 'leave': if (p) { p.gone = true; p.inMatch = false; broadcast(lobbyState()); } return;
   }
@@ -1656,12 +1645,10 @@ function hitDrone(id, dmg, p) {
   const d = G.drones.find(x => x.id === id);
   if (!d) return;
   if (d.owner && p && (d.owner === p.id || G.mode !== 'versus')) return; // your own (or your team's) minions
-  if (G.adv && ADV.invulnerable(d)) { if (p) send(p.ws, { t: 'hitmark', kill: false, shield: true }); return; } // adventure boss shielded by its adds
   d.hp -= dmg * dmgMult(p) * (p && p.growUntil > now() ? 6 : 1) * (d.paintedUntil > now() ? 1.3 : 1);
   if (p) send(p.ws, { t: 'hitmark', kill: d.hp <= 0 });
   if (d.hp <= 0) {
     G.drones = G.drones.filter(x => x !== d); broadcast({ t: 'droneDown', id, p: d.p, by: p ? p.id : null, type: d.type });
-    if (G.adv) { ADV.onDroneDown(d); if (p && !d.owner) p.kills++; }
     if (G.siege && d.type && !d.owner) { // bounty goes to the whole team
       const b = ROBOTS[d.type].bounty; G.siege.earned += b;
       for (const q of players.values()) if (q.inMatch) { q.credits = (q.credits || 0) + b; sendUp(q); }

@@ -314,19 +314,3 @@ body.phasing #hud::before { content: ''; position: absolute; inset: 0; backgroun
 #splitBox span { position: absolute; left: 6px; top: 6px; padding: 2px 8px; border-radius: 4px; color: #111; font-weight: 800; font-size: 14px; }
 #splitBox i { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); color: #fff; font-style: normal; font-size: 18px; text-shadow: 0 0 3px #000; }
 
-/* adventure mode */
-#advHint { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); max-width: 70%; text-align: center; font-size: 13px; color: #ffe8a3; background: rgba(20,20,40,.6); padding: 3px 10px; border-radius: 4px; pointer-events: none; }
-#bossBar { position: absolute; top: 88px; left: 50%; transform: translateX(-50%); width: min(420px, 60%); text-align: center; pointer-events: none; }
-#bossBar b { display: block; font-size: 14px; color: #ff9fb2; text-shadow: 0 1px 2px #000; }
-#bossBar .bar { display: block; height: 10px; background: #0009; border: 1px solid #fff7; border-radius: 3px; overflow: hidden; }
-#bossBar .bar i { display: block; height: 100%; background: #ef476f; transition: width .2s; }
-#bossBar.shield .bar i { background: #9bf6ff; }
-#bossBar.heal .bar i { background: #06d6a0; }
-#story { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,10,25,.72); z-index: 30; pointer-events: none; animation: storyIn .6s ease; }
-#story.hidden { display: none; }
-.story-in { max-width: 640px; padding: 20px 28px; text-align: center; border: 2px solid #ffd166; background: rgba(27,27,47,.92); border-radius: 6px; }
-#storyIcon { font-size: 44px; }
-#storyTitle { margin: 6px 0 2px; color: #ffd166; }
-#storySub { margin: 0 0 10px; font-size: 13px; color: #aab; font-style: italic; }
-#storyLines p { margin: 6px 0; font-size: 17px; line-height: 1.35; }
-@keyframes storyIn { from { opacity: 0; } to { opacity: 1; } }

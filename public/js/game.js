@@ -249,7 +249,6 @@ export class Game {
     for (let i = S.children.length - 1; i >= 0; i--) { const o = S.children[i]; if (o !== this.camera) S.remove(o); }
     for (let i = this.camera.children.length - 1; i >= 0; i--) this.camera.remove(this.camera.children[i]);
     this.props = null; this.blocks = null; this.blockMesh = null; this.ghostBox = null; this.grabs = []; this.beamPool = null; this.tkWant = false; this.tkSticky = false;
-    this.marks = null;
     this.players.clear(); this.drones.clear(); this.rockets.clear(); this.fx = []; this.stack = new Map();
     for (const q of this.smoke?.values() || []) this.scene.remove(q.g); this.smoke?.clear(); for (const q of this.ice?.values() || []) this.scene.remove(q.mesh); this.ice?.clear(); for (const q of this.paint?.values() || []) this.scene.remove(q.mesh); this.paint?.clear(); document.body.classList.remove('insmoke');
     this.mineObjs = new Map(); this.under = false; this._fog = null; document.body.classList.remove('underwater');
@@ -299,69 +298,6 @@ export class Game {
     this.waterMesh = new THREE.Mesh(ng, new THREE.MeshLambertMaterial({ color: 0x2f9fd0, transparent: true, opacity: 0.78, flatShading: true, side: THREE.DoubleSide }));
     this.waterMesh.position.set(CX, W.water, CZ);
     this.scene.add(this.waterMesh);
-  }
-
-  // adventure mode: objective markers sent by the server (beacons, cages, posts, gems, stones, rods, build zones)
-  setMarkers(list) {
-    this.marks ||= new Map();
-    const seen = new Set();
-    const lam = (c, e) => new THREE.MeshLambertMaterial({ color: c, emissive: e ?? 0x000000, flatShading: true });
-    for (const m of list || []) {
-      seen.add(m.id);
-      let M = this.marks.get(m.id);
-      if (!M) {
-        const g = new THREE.Group(); g.position.set(...m.p); M = { g, k: m.k, spin: null, glow: null, lbl: null, lblText: null };
-        const col = new THREE.Color(m.c || '#ffd166');
-        if (m.k === 'beacon') {
-          const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 60, 6, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
-          beam.position.y = 30; g.add(beam);
-          const ring = new THREE.Mesh(new THREE.RingGeometry((m.r || 5) - 0.5, m.r || 5, 24), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
-          ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; g.add(ring); M.spin = ring;
-        } else if (m.k === 'cage') {
-          const bar = lam(0x6b4f2a), top = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.2, 2.2), bar); top.position.y = 2.4; g.add(top);
-          const bottom = top.clone(); bottom.position.y = 0.1; g.add(bottom);
-          for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.3, 0.12), bar); b.position.set(Math.cos(a) * 1, 1.25, Math.sin(a) * 1); g.add(b); }
-          const prisoner = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.6, 5), lam(0xf4d35e)); prisoner.position.y = 1; g.add(prisoner); M.glow = prisoner;
-          M.bars = g.children.slice(0, 14);
-        } else if (m.k === 'post') {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 3, 6), lam(0x5c677d)); post.position.y = 1.5; g.add(post);
-          const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), lam(0x334455, 0x000000)); gem.position.y = 3.4; g.add(gem); M.glow = gem; M.spin = gem;
-        } else if (m.k === 'gem') {
-          const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.6, 0), lam(col, col.clone().multiplyScalar(0.5))); gem.position.y = 1.3; g.add(gem); M.spin = gem;
-          const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 30, 5, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.3, depthWrite: false })); beam.position.y = 15; g.add(beam);
-        } else if (m.k === 'plate') {
-          const plate = new THREE.Mesh(new THREE.CylinderGeometry(m.r || 1.8, (m.r || 1.8) + 0.2, 0.3, 8), lam(0x8d99ae)); plate.position.y = 0.15; g.add(plate); M.glow = plate;
-          const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 25, 5, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.3, depthWrite: false })); beam.position.y = 12.5; g.add(beam);
-        } else if (m.k === 'rod') {
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.3, 9, 5), lam(0x8d99ae)); pole.position.y = 4.5; g.add(pole);
-          const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 0), lam(0x334455)); ball.position.y = 9.3; g.add(ball); M.glow = ball;
-          const ring = new THREE.Mesh(new THREE.RingGeometry((m.r || 4) - 0.4, m.r || 4, 20), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; g.add(ring);
-        } else if (m.k === 'flag') {
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 10, 5), lam(0xdddddd)); pole.position.y = 5; g.add(pole);
-          const cloth = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.8), new THREE.MeshLambertMaterial({ color: 0xf4f1de, side: THREE.DoubleSide, flatShading: true })); cloth.position.set(1.5, 9, 0); g.add(cloth);
-          const cross = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.2, 0.05), lam(0xc9a227)); cross.position.set(1.5, 9, 0.03); g.add(cross);
-          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.2, 0.05), lam(0xc9a227)); bar.position.set(1.5, 9.2, 0.03); g.add(bar);
-        } else if (m.k === 'zone') {
-          const box = new THREE.Mesh(new THREE.BoxGeometry(m.w || 9, 3, m.d || 3), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.18, depthWrite: false }));
-          box.position.y = 1.5; box.rotation.y = m.yaw || 0; g.add(box);
-          const edge = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: col })); edge.position.copy(box.position); edge.rotation.copy(box.rotation); g.add(edge);
-        }
-        this.scene.add(g); this.marks.set(m.id, M);
-      }
-      M.m = m;
-      const txt = m.k === 'rod' ? `⚡ ${Math.round(m.pct || 0)}%` : m.label || '';
-      if (txt !== M.lblText) {
-        if (M.lbl) M.g.remove(M.lbl);
-        M.lblText = txt; M.lbl = txt ? labelSprite(txt, m.done ? '#9f9' : '#ffd166') : null;
-        if (M.lbl) { M.lbl.position.y = m.k === 'flag' ? 11 : m.k === 'rod' ? 11 : m.k === 'post' ? 4.6 : m.k === 'beacon' ? 4 : 3.2; M.g.add(M.lbl); }
-      }
-      // lit / done states
-      if (m.k === 'post') M.glow.material.emissive.set(m.on ? 0x9bf6ff : 0x000000), M.glow.material.color.set(m.on ? 0x9bf6ff : 0x334455);
-      if (m.k === 'plate') M.glow.material.color.set(m.on ? 0x06d6a0 : 0x8d99ae);
-      if (m.k === 'rod') { const f = (m.pct || 0) / 100; M.glow.material.color.setRGB(0.2 + 0.1 * f, 0.27 + 0.6 * f, 0.33 + 0.67 * f); M.glow.material.emissive.setRGB(0, 0.3 * f, 0.5 * f); }
-      if (m.k === 'cage' && m.done && M.bars) { for (const b of M.bars) b.visible = false; M.bars = null; }
-    }
-    for (const [id, M] of this.marks) if (!seen.has(id)) { this.scene.remove(M.g); this.marks.delete(id); }
   }
 
   // reactor core the team defends in Robot Siege
@@ -2439,7 +2375,6 @@ export class Game {
     if (this.pickups) for (const P of this.pickups) if (P.active) add(P.sp, 'i', '#ffd166');
     if (this.consoles) for (const C of this.consoles) if (C.mine && !C.solved) add(C.grp.position, 'c', '#06d6a0');
     if (this.core) add(this.core.g.position, 'c', '#4dd8ff');
-    if (this.marks) for (const M of this.marks.values()) if (!M.m.done && !(M.k === 'post' && M.m.on) && !(M.k === 'rod' && M.m.pct >= 100)) add(M.g.position, 'c', M.m.c || '#ffd166');
     return out;
   }
 
@@ -2624,7 +2559,6 @@ export class Game {
       }
       if (D.barWrap) D.barWrap.quaternion.copy(this.camera.quaternion);
     }
-    if (this.marks) for (const M of this.marks.values()) if (M.spin) { M.spin.rotation.y += dt * 1.5; if (M.k === 'gem') M.spin.position.y = 1.3 + Math.sin(this.t * 2) * 0.25; }
     if (this.core) { this.core.crystal.rotation.y += dt * 0.8; this.core.crystal.position.y = this.core.baseY + Math.sin(this.t * 1.5) * 0.3; }
     for (const T of this.tanks || []) {
       T.g.visible = T.alive;

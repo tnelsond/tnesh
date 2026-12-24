@@ -107,8 +107,6 @@ function onMsg(m) {
     case 'strike': sfx.strike(); feed(`<b style="color:#ef476f">✖ STRIKE ${m.strikes}</b> ${esc(m.reason || '')}`); break;
     case 'solved': sfx.solve(); feed(`✔ ${esc(m.name)} defused a module`); break;
     case 'alert': feed(esc(m.msg)); break;
-    case 'adv': game.setMarkers?.(m.markers); break;
-    case 'story': feed(`${esc(m.icon || '')} <b>${esc(m.title)}</b> ${esc((m.lines || []).join(' '))}`); break;
     case 'meeting': sfx.meeting(); feed(`🚨 <b>${esc(m.caller)}</b> called a meeting!`); break;
     case 'verdict': feed(m.ejected ? `${esc(m.name)} was ejected — ${m.saboteur ? 'the SABOTEUR!' : 'innocent!'}` : 'No one was ejected.'); break;
     case 'over':
