@@ -15,7 +15,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import dns from 'node:dns';
+import net from 'node:net';
 import acme from 'acme-client';
+
+// Node 18 tries IPv6 first and, where IPv6 is broken (common on phones and home Wi-Fi), a connection can hang forever.
+// Prefer IPv4, race both families where supported, and never wait more than 30 s for an answer.
+try { dns.setDefaultResultOrder('ipv4first'); } catch {}
+try { net.setDefaultAutoSelectFamily?.(true); } catch {}
+acme.axios.defaults.timeout = 30000;
 
 const DESEC = 'https://desec.io/api/v1';
 const TTL = 3600; // deSEC's minimum
@@ -41,7 +48,7 @@ export function domainTls({ dir, onCert, log = console.log }) {
 
   async function desec(method, url, token, body) {
     for (let attempt = 0; attempt < 6; attempt++) {
-      const res = await fetch(DESEC + url, { method, headers: { Authorization: `Token ${token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+      const res = await fetch(DESEC + url, { method, headers: { Authorization: `Token ${token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(30000) });
       if (res.status === 429) { await sleep((+res.headers.get('retry-after') || 5) * 1000 + 500); continue; } // rate limited
       if (!res.ok) throw new Error(`deSEC ${method} ${url}: ${res.status} ${(await res.text()).slice(0, 300)}`);
       return res.status === 204 ? null : res.json();
@@ -72,21 +79,29 @@ export function domainTls({ dir, onCert, log = console.log }) {
     } catch { return false; }
   }
 
+  const step = msg => { state.message = msg; log(`  [https] ${msg}`); };
   async function issue(s) {
+    step('Checking deSEC token…');
+    await desec('GET', `/domains/${s.domain}/`, s.token); // fails fast with a clear message if the token or domain is wrong
+    step('Contacting Let\'s Encrypt…');
     let accountKey;
     try { accountKey = fs.readFileSync(file('account.key')); }
     catch { accountKey = await acme.crypto.createPrivateEcdsaKey(); fs.writeFileSync(file('account.key'), accountKey, { mode: 0o600 }); }
     const client = new acme.Client({ directoryUrl: process.env.ACME_STAGING ? acme.directory.letsencrypt.staging : acme.directory.letsencrypt.production, accountKey });
     const [key, csr] = await acme.crypto.createCsr({ commonName: `*.${s.domain}`, altNames: [`*.${s.domain}`] }, await acme.crypto.createPrivateEcdsaKey());
+    const t0 = Date.now();
     const cert = await client.auto({
       csr, termsOfServiceAgreed: true, challengePriority: ['dns-01'], skipChallengeVerification: true,
       challengeCreateFn: async (authz, challenge, value) => {
-        log(`  [https] proving control of ${s.domain} to Let's Encrypt (takes a minute or two)`);
+        step(`Setting the DNS challenge for ${s.domain}…`);
         await setRecords(s, '_acme-challenge', 'TXT', [`"${value}"`]);
+        step('Waiting for the DNS challenge to go live (up to a few minutes)…');
         await waitForTxt(`_acme-challenge.${s.domain}`, value);
+        step('Let\'s Encrypt is checking the DNS challenge…');
       },
       challengeRemoveFn: async () => { await setRecords(s, '_acme-challenge', 'TXT', []).catch(() => {}); },
     });
+    log(`  [https] certificate issued in ${Math.round((Date.now() - t0) / 1000)} s`);
     fs.writeFileSync(file('key.pem'), key, { mode: 0o600 });
     fs.writeFileSync(file('cert.pem'), cert);
     fs.writeFileSync(file('cert.json'), JSON.stringify({ domain: s.domain, staging: !!process.env.ACME_STAGING, issued: new Date().toISOString() }));
@@ -108,8 +123,8 @@ export function domainTls({ dir, onCert, log = console.log }) {
       const daysLeft = state.cert ? (state.notAfter - Date.now()) / 864e5 : -1;
       if (daysLeft > RENEW_DAYS) { state.status = 'ready'; state.message = `Trusted certificate for *.${s.domain}, valid ${Math.floor(daysLeft)} more days`; return; }
       state.status = state.cert ? 'ready' : 'working';
-      state.message = state.cert ? 'Renewing the certificate…' : `Getting a certificate for *.${s.domain}…`;
-      await issue(s);
+      step(state.cert ? 'Renewing the certificate…' : `Getting a certificate for *.${s.domain}…`);
+      await Promise.race([issue(s), sleep(15 * 60e3).then(() => { throw new Error('timed out after 15 minutes'); })]);
       loadCert(s.domain);
       state.status = 'ready';
       state.message = `Trusted certificate for *.${s.domain}`;

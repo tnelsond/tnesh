@@ -159,6 +159,13 @@ public class MainActivity extends Activity {
         Button save = button("Save", "#118ab2", "#ffffff");
         save.setOnClickListener(v -> saveTls());
         col.addView(save, wide());
+        Button showLog = button("Show server log", "#2a2a48", "#dddddd");
+        showLog.setOnClickListener(v -> {
+            String t = readFile(new File(getFilesDir(), "server.log"));
+            int max = 20000; // the end is what matters
+            showLogText(t.length() > max ? "\u2026" + t.substring(t.length() - max) : t);
+        });
+        col.addView(showLog, wide());
 
         TextView bg = text("The server keeps running after you leave this screen, while its notification shows. You can close this app and play in your browser.", 12, "#8888aa");
         bg.setPadding(0, dp(14), 0, 0);
